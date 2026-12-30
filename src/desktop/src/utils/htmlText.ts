@@ -29,7 +29,11 @@ export function escapeHtmlText(raw: string): string {
  * @param collapseWhitespace 列表/详情预览压成一行（true）；生成对话框保留换行（false）
  */
 export function highlightTemplateVars(raw: string, collapseWhitespace = true): string {
-  const src = collapseWhitespace ? String(raw ?? '').replace(/\s+/g, ' ').trim() : String(raw ?? '')
+  const src = collapseWhitespace
+    ? String(raw ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : String(raw ?? '')
   return escapeHtmlText(src).replace(
     /\{\{\s*([^:{}]+?)\s*\}\}/g,
     (_m, k) => `<span class="var-hl">{{${String(k).trim()}}}</span>`,

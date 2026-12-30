@@ -61,7 +61,13 @@ function parseBlocks(css: string): Block[] {
     const selector = lines
       .slice(i, open + 1)
       .join(' ')
-      .slice(0, lines.slice(i, open + 1).join(' ').lastIndexOf('{'))
+      .slice(
+        0,
+        lines
+          .slice(i, open + 1)
+          .join(' ')
+          .lastIndexOf('{'),
+      )
       .trim()
       .replace(/\s+/g, ' ')
     const vars = new Set<string>()
@@ -108,7 +114,7 @@ describe('fx 主题变量守卫', () => {
 
   for (const file of fxFiles) {
     it(`${file}：用到的主题变量都有全主题定义，或自带 fallback`, () => {
-      const raw = fxSources[`../${file}`] ?? ""
+      const raw = fxSources[`../${file}`] ?? ''
       // 先把注释剥掉：注释里出现的 var(--x) 只是说明文字，不构成真实依赖
       // （曾被误报：FxSpringCheck 的注释里写了 var(--border-strong)，StarBorder 的注释里写了 var(--primary)）
       // 注意：JS 的 // 行注释也要剥（前面要求空白或行首，避免误伤 https:// 这类 URL）

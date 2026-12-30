@@ -17,7 +17,7 @@ const oauthProviders = ref<{ provider: string; name: string; configured: boolean
 /** GitHub 的 client_id（公开值，服务端下发）——弹窗在本机跑设备码流要用它 */
 const oauthGithubClientId = ref('')
 const oauthProviderName = computed(
-  () => oauthProviders.value.find((x) => x.provider === oauthProvider.value)?.name || oauthProvider.value
+  () => oauthProviders.value.find((x) => x.provider === oauthProvider.value)?.name || oauthProvider.value,
 )
 
 function oauthConfigured(p: string) {
@@ -71,7 +71,7 @@ const { toggleMode, resolvedMode } = useTheme()
 
 // 右栏波浪线色：品牌面板刻意不接主题 token（见样式区注释），线色按明暗取面板自有色板
 const waveLineColor = computed(() =>
-  resolvedMode.value === 'dark' ? 'rgba(221, 214, 254, 0.2)' : 'rgba(255, 255, 255, 0.15)'
+  resolvedMode.value === 'dark' ? 'rgba(221, 214, 254, 0.2)' : 'rgba(255, 255, 255, 0.15)',
 )
 
 // ===== 语言切换入口（C5①）：登录页是未登录态唯一可见页面，必须能改语言 =====
@@ -709,18 +709,18 @@ const isRegisterView = computed(() => authView.value === 'register')
               {{ tf('lang_en', 'English') }}
             </button>
           </div>
-        <!-- Theme toggle -->
-        <Button
-          variant="ghost"
-          size="sm"
-          class="theme-pill"
-          :title="resolvedMode === 'dark' ? t('mode_light') : t('mode_dark')"
-          @click="toggleMode"
-        >
-          <Moon v-if="resolvedMode === 'dark'" :size="14" />
-          <Sun v-else :size="14" />
-          <span>{{ resolvedMode === 'dark' ? t('mode_light') : t('mode_dark') }}</span>
-        </Button>
+          <!-- Theme toggle -->
+          <Button
+            variant="ghost"
+            size="sm"
+            class="theme-pill"
+            :title="resolvedMode === 'dark' ? t('mode_light') : t('mode_dark')"
+            @click="toggleMode"
+          >
+            <Moon v-if="resolvedMode === 'dark'" :size="14" />
+            <Sun v-else :size="14" />
+            <span>{{ resolvedMode === 'dark' ? t('mode_light') : t('mode_dark') }}</span>
+          </Button>
         </div>
         <div class="auth-card">
           <!-- ===== LOGIN ===== -->
@@ -895,9 +895,7 @@ const isRegisterView = computed(() => authView.value === 'register')
                 @click="openOAuth('microsoft')"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                  <path
-                    d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z"
-                  />
+                  <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
                 </svg>
               </button>
               <span
@@ -1147,9 +1145,7 @@ const isRegisterView = computed(() => authView.value === 'register')
                 @click="openOAuth('microsoft')"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                  <path
-                    d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z"
-                  />
+                  <path d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
                 </svg>
               </button>
               <OAuthDeviceModal

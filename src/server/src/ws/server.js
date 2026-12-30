@@ -150,6 +150,40 @@ export function setupWebSocket(server) {
       return;
     }
 
+    // ========== P1-3（2026-10-25 审计）：账号/会话状态复核 ==========
+    // REST 侧每个请求都会被 authenticateToken 拦停用账号，但 WS 是长连接，
+    // 此前只在握手时验 JWT 签名——管理台停用账号后旧连接仍能继续收发剪贴板。
+    // 对齐 middleware/auth.js 的口径（账号活性 + 会话活性双查），查库异常放行（与 REST 一致）。
+    const revalidateAccount = async () => {
+      try {
+        const chk = await pool.query(
+          `SELECT u.is_active AS user_active, s.is_active AS session_active
+             FROM users u
+             LEFT JOIN user_sessions s ON s.id = $2
+            WHERE u.id = $1`,
+          [decoded.userId, decoded.jti || null]
+        );
+        const row = chk.rows[0];
+        if (!row || row.user_active === false) {
+          logger.warn('WebSocket connection rejected/closed: Account deactivated', { userId: decoded.userId });
+          ws.close(4011, 'Account deactivated');
+          return false;
+        }
+        if (decoded.jti && row.session_active === false) {
+          logger.warn('WebSocket connection rejected/closed: Session revoked', { userId: decoded.userId });
+          ws.close(4004, 'Session revoked');
+          return false;
+        }
+        return true;
+      } catch (err) {
+        // DB 查询失败：放行（与 REST 的 authenticateToken 同口径，避免误杀）
+        console.warn('[ws] account revalidation check failed:', err.message);
+        return true;
+      }
+    };
+    if (!(await revalidateAccount())) return;
+
+
     // Redis 客户端必须在 CSRF 校验之前获取：
     // 此前声明位于下方黑名单检查处，CSRF 块引用时触发 TDZ ReferenceError，
     // 导致任何携带 csrf_token 的连接（含生产环境全部连接）fail-closed 被拒。
@@ -220,6 +254,20 @@ export function setupWebSocket(server) {
       }
     }
 
+    // ========== P1-3：长连接周期复验（10 分钟）==========
+    // 停用账号/吊销会话的命令到达 DB 后，最长 10 分钟内存量连接被切断；
+    // interval 挂在连接上，close 时清理（与 unregisteredTimeout 同样的清理位置）。
+    const accountRecheckInterval = setInterval(() => {
+      if (ws.readyState !== 1) {
+        clearInterval(accountRecheckInterval);
+        return;
+      }
+      revalidateAccount().then((stillValid) => {
+        if (!stillValid) clearInterval(accountRecheckInterval);
+      });
+    }, 10 * 60 * 1000);
+    ws.on('close', () => clearInterval(accountRecheckInterval));
+
     const userId = decoded.userId;
     let deviceId = null;
     let isRegistered = false;
@@ -254,9 +302,9 @@ export function setupWebSocket(server) {
     }
 
     ws.on('message', async (data) => {
-      // 速率限制检查
+      // 速率限制检查（P3：错误回复统一走 safeSend，与广播同款背压保护）
       if (!checkRateLimit()) {
-        ws.send(JSON.stringify({ type: 'error', message: 'Rate limit exceeded' }));
+        safeSend(ws, JSON.stringify({ type: 'error', message: 'Rate limit exceeded' }));
         return;
       }
 
@@ -267,7 +315,7 @@ export function setupWebSocket(server) {
           case 'register':
             deviceId = message.deviceId;
             if (!deviceId) {
-              ws.send(JSON.stringify({ type: 'error', message: 'deviceId required' }));
+              safeSend(ws, JSON.stringify({ type: 'error', message: 'deviceId required' }));
               return;
             }
 
@@ -278,14 +326,14 @@ export function setupWebSocket(server) {
             );
 
             if (deviceCheck.rows.length === 0) {
-              ws.send(JSON.stringify({ type: 'error', message: 'Device not found' }));
+              safeSend(ws, JSON.stringify({ type: 'error', message: 'Device not found' }));
               return;
             }
 
             // 连接数限制（H6 修复：此前 checkWsConnectionLimit 定义但未调用，限制形同虚设）
             if (!checkWsConnectionLimit(userId, deviceId)) {
               logger.warn('[WebSocket] connection limit exceeded', { userId, deviceId });
-              ws.send(JSON.stringify({ type: 'error', message: 'Connection limit exceeded (max 5 per user)' }));
+              safeSend(ws, JSON.stringify({ type: 'error', message: 'Connection limit exceeded (max 5 per user)' }));
               ws.close(4007, 'Connection limit exceeded');
               return;
             }
@@ -323,7 +371,7 @@ export function setupWebSocket(server) {
           case 'clipboard':
             // Broadcast clipboard content to other devices of the same user
             if (!deviceId) {
-              ws.send(JSON.stringify({ type: 'error', message: 'Register device first' }));
+              safeSend(ws, JSON.stringify({ type: 'error', message: 'Register device first' }));
               return;
             }
 
@@ -364,11 +412,11 @@ export function setupWebSocket(server) {
             break;
 
           default:
-            ws.send(JSON.stringify({ type: 'error', message: `Unknown message type: ${message.type}` }));
+            safeSend(ws, JSON.stringify({ type: 'error', message: `Unknown message type: ${message.type}` }));
         }
       } catch (err) {
         logger.error('WebSocket message error:', { error: err.message });
-        ws.send(JSON.stringify({ type: 'error', message: 'Invalid message format' }));
+        safeSend(ws, JSON.stringify({ type: 'error', message: 'Invalid message format' }));
       }
     });
 
@@ -671,11 +719,9 @@ export async function gracefulShutdown(timeout = 10000) {
 }
 
 // 进程退出时清理 Redis Pub/Sub 连接
+// （P2-9，2026-10-25 审计：删除了此处的 SIGINT 处理器——它在模块加载即注册，
+//  Ctrl+C 时抢在 index.js 的 gracefulShutdown 之前 process.exit(0)，把优雅关停
+//  （WS 重连通知/连接池/Redis 关闭）全部跳过。SIGINT 现在统一由 index.js 处理。）
 process.on('exit', () => {
   closeWsRedisPubSub();
-});
-
-process.on('SIGINT', () => {
-  closeWsRedisPubSub();
-  process.exit(0);
 });

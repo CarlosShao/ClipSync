@@ -23,12 +23,7 @@ import { useConfigStore } from '@/stores/configStore'
 import { getPlanLimits, getUpgradePlanBenefits } from './usePlanLimits'
 import { can } from './useMenuAccess'
 
-const QUOTA_CODES = [
-  'FILE_SIZE_EXCEEDED',
-  'TOO_MANY_FILES',
-  'FILE_TOTAL_EXCEEDED',
-  'STORAGE_QUOTA_EXCEEDED',
-] as const
+const QUOTA_CODES = ['FILE_SIZE_EXCEEDED', 'TOO_MANY_FILES', 'FILE_TOTAL_EXCEEDED', 'STORAGE_QUOTA_EXCEEDED'] as const
 export type QuotaCode = (typeof QUOTA_CODES)[number]
 
 // 后端 planLimits.js QUOTA_ERROR_MESSAGES 的固定英文文案：chunked 分片路径的
@@ -184,11 +179,7 @@ async function localLimitText(key: 'maxFileSizeMb' | 'maxFilesPerClip'): Promise
  *   套餐限额缓存（5min TTL 可能滞后，仅提示用）、size 取调用方传入的 sizeBytes；
  *   参数仍拼不齐时退化为 quota_error_generic，绝不显示残缺句子。
  */
-async function buildMainText(
-  code: QuotaCode,
-  body: Record<string, any> | null,
-  ctx: QuotaNoticeCtx,
-): Promise<string> {
+async function buildMainText(code: QuotaCode, body: Record<string, any> | null, ctx: QuotaNoticeCtx): Promise<string> {
   const { t } = useI18n()
   const plan = body?.plan != null ? String(body.plan) : currentPlanName()
 

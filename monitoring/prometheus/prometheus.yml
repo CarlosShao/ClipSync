@@ -20,9 +20,12 @@ rule_files:
 # 抓取配置
 scrape_configs:
   # ClipSync API 服务（自身指标；CO-03 起需要 Bearer token）
+  # P1-1（2026-10-25 审计）：metrics_path 由 /api/metrics（JSON 端点）改为
+  # /api/metrics/prometheus（Prometheus 文本格式，见 server index.js）——
+  # 原配置对 JSON 抓取必然解析失败，clipsync_* 序列永远不存在，全部告警规则静默失效。
   - job_name: 'clipsync-api'
     scrape_interval: 5s
-    metrics_path: '/api/metrics'
+    metrics_path: '/api/metrics/prometheus'
     authorization:
       credentials_file: /etc/prometheus/metrics-token
     static_configs:

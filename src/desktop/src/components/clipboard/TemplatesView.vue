@@ -73,7 +73,6 @@ watch(
   { immediate: true },
 )
 
-
 onMounted(() => {
   if (!store.initialized) store.fetchTemplates()
 })
@@ -141,7 +140,11 @@ async function confirmDelete() {
     <div class="page-inner">
       <!-- v2 原型页头：标题 + 副题 + 新建 -->
       <div class="page-head">
-        <FxPageHeader eyebrow="Template Library" :title="t('nav_templates')" :subtitle="tf('page_sub_tpl', '带变量占位符的文本骨架 · 填充变量后一键渲染复制')" />
+        <FxPageHeader
+          eyebrow="Template Library"
+          :title="t('nav_templates')"
+          :subtitle="tf('page_sub_tpl', '带变量占位符的文本骨架 · 填充变量后一键渲染复制')"
+        />
         <div class="page-acts">
           <div class="pl-search tpl-search">
             <Search :size="14" />
@@ -151,13 +154,7 @@ async function confirmDelete() {
             <Sparkles :size="14" /><span>{{ tf('tpl_ai_generate', 'AI 生成模板') }}</span>
           </button>
           <!-- fx/StarBorder：主 CTA 绕边流光（与剪贴板「新建剪贴」同款，速度放慢一档） -->
-          <StarBorder
-            as="div"
-            custom-class="tpl-cta-border"
-            :color="CTA_GLOW"
-            speed="5s"
-            :thickness="2"
-          >
+          <StarBorder as="div" custom-class="tpl-cta-border" :color="CTA_GLOW" speed="5s" :thickness="2">
             <button type="button" class="pl-btn pl-btn--acc" @click="onNew">
               <Plus :size="14" /><span>{{ t('tpl_new_btn', '新建模板') }}</span>
             </button>
@@ -165,96 +162,103 @@ async function confirmDelete() {
         </div>
       </div>
 
-    <div v-if="store.loading && !store.initialized" class="tpl-loading">
-      {{ t('templates_loading') }}
-    </div>
+      <div v-if="store.loading && !store.initialized" class="tpl-loading">
+        {{ t('templates_loading') }}
+      </div>
 
-    <template v-else>
-      <!-- v1 原型排版：左列表 + 右详情 -->
-      <div v-if="filtered.length" class="tpl-split">
-        <div class="tpl-side">
-          <!-- 滑动选中环：选中态从「瞬间跳过去」变成「180ms 滑过去」。
+      <template v-else>
+        <!-- v1 原型排版：左列表 + 右详情 -->
+        <div v-if="filtered.length" class="tpl-split">
+          <div class="tpl-side">
+            <!-- 滑动选中环：选中态从「瞬间跳过去」变成「180ms 滑过去」。
                用 ring（空心环）而不是 fill：.tpl-side-item 是自带不透明底 + 1px 边框的卡片，
                与剪贴板列表同类；原来 .tpl-side-item.active 的静态 accent 边框/外发光已撤掉，
                选中指示只留这一个（两个指示器会打架）。 -->
-          <FxSelectionRing :active="selectedId" :revision="filtered.length" />
-          <div
-            v-for="tpl in filtered"
-            :key="tpl.id"
-            :data-ring-key="tpl.id"
-            :class="['tpl-side-item', { active: selectedId === tpl.id }]"
-            @click="selectedId = tpl.id"
-          >
-            <div class="tpl-side-name">{{ tpl.name }}</div>
-            <div class="tpl-side-meta">{{ tf('tpl_updated_ago', '更新于 {ago}', { ago: fmtTime(tpl.updated_at) }) }}</div>
-          </div>
-        </div>
-
-        <div class="tpl-detail">
-          <template v-if="selected">
-            <div class="tpl-detail-head">
-              <div class="tpl-detail-name">{{ selected.name }}</div>
-              <div class="tpl-detail-acts">
-                <button type="button" class="pl-btn pl-btn--sm pl-btn--acc" @click="onInsert(selected)">
-                  <Zap :size="12" />{{ t('tpl_use_btn', '使用') }}
-                </button>
-                <button type="button" class="pl-icon-btn" :title="t('edit', '编辑')" @click="onEdit(selected)">
-                  <Pencil :size="13" />
-                </button>
-                <button type="button" class="pl-icon-btn tpl-del" :title="t('delete')" @click="deleteTarget = selected">
-                  <Trash2 :size="13" />
-                </button>
+            <FxSelectionRing :active="selectedId" :revision="filtered.length" />
+            <div
+              v-for="tpl in filtered"
+              :key="tpl.id"
+              :data-ring-key="tpl.id"
+              :class="['tpl-side-item', { active: selectedId === tpl.id }]"
+              @click="selectedId = tpl.id"
+            >
+              <div class="tpl-side-name">{{ tpl.name }}</div>
+              <div class="tpl-side-meta">
+                {{ tf('tpl_updated_ago', '更新于 {ago}', { ago: fmtTime(tpl.updated_at) }) }}
               </div>
             </div>
-            <!-- eslint-disable-next-line vue/no-v-html -- 模板正文由用户/AI 撰写，但 highlightTemplateVars（utils/htmlText）先把整段 escapeHtmlText 再做占位符替换，最终字符串里唯一能活的标签只有本项目自己写死的那对 <span class="var-hl">，内容里的任何 < 都已是 &lt;。不变式由 utils/__tests__/vhtml-invariants.test.ts 钉住 -->
-            <div class="tpl-detail-body" v-html="highlightTemplateVars(selected.content)"></div>
-            <div v-if="extractVars(selected).length" class="tpl-detail-vars">
-              <span v-for="v in extractVars(selected)" :key="v" class="var-chip"
-                >{{ '{' + '{' + v + '}' + '}' }}</span
-              >
+          </div>
+
+          <div class="tpl-detail">
+            <template v-if="selected">
+              <div class="tpl-detail-head">
+                <div class="tpl-detail-name">{{ selected.name }}</div>
+                <div class="tpl-detail-acts">
+                  <button type="button" class="pl-btn pl-btn--sm pl-btn--acc" @click="onInsert(selected)">
+                    <Zap :size="12" />{{ t('tpl_use_btn', '使用') }}
+                  </button>
+                  <button type="button" class="pl-icon-btn" :title="t('edit', '编辑')" @click="onEdit(selected)">
+                    <Pencil :size="13" />
+                  </button>
+                  <button
+                    type="button"
+                    class="pl-icon-btn tpl-del"
+                    :title="t('delete')"
+                    @click="deleteTarget = selected"
+                  >
+                    <Trash2 :size="13" />
+                  </button>
+                </div>
+              </div>
+              <!-- eslint-disable-next-line vue/no-v-html -- 模板正文由用户/AI 撰写，但 highlightTemplateVars（utils/htmlText）先把整段 escapeHtmlText 再做占位符替换，最终字符串里唯一能活的标签只有本项目自己写死的那对 <span class="var-hl">，内容里的任何 < 都已是 &lt;。不变式由 utils/__tests__/vhtml-invariants.test.ts 钉住 -->
+              <div class="tpl-detail-body" v-html="highlightTemplateVars(selected.content)"></div>
+              <div v-if="extractVars(selected).length" class="tpl-detail-vars">
+                <span v-for="v in extractVars(selected)" :key="v" class="var-chip">{{
+                  '{' + '{' + v + '}' + '}'
+                }}</span>
+              </div>
+            </template>
+            <div v-else class="tpl-detail-empty">
+              <FileText :size="28" :stroke-width="1.5" />
+              <div>{{ tf('tpl_pick_hint', '从左侧选择一个模板查看详情') }}</div>
             </div>
-          </template>
-          <div v-else class="tpl-detail-empty">
-            <FileText :size="28" :stroke-width="1.5" />
-            <div>{{ tf('tpl_pick_hint', '从左侧选择一个模板查看详情') }}</div>
           </div>
         </div>
-      </div>
 
-      <div v-else-if="store.templates.length" class="tpl-empty">
-        <SearchX :size="40" :stroke-width="1.5" />
-        <div class="tpl-empty-title">{{ t('templates_no_match') }}</div>
-      </div>
+        <div v-else-if="store.templates.length" class="tpl-empty">
+          <SearchX :size="40" :stroke-width="1.5" />
+          <div class="tpl-empty-title">{{ t('templates_no_match') }}</div>
+        </div>
 
-      <div v-else class="tpl-empty">
-        <FileText :size="40" :stroke-width="1.5" />
-        <div class="tpl-empty-title">{{ t('templates_empty_title') }}</div>
-        <div class="tpl-empty-desc">{{ t('templates_empty_desc') }}</div>
-        <Button size="default" class="tpl-empty-btn px-6 min-w-[120px]" @click="onNew">
-          <Plus :size="16" /> {{ t('templates_empty_new') }}
-        </Button>
-      </div>
-    </template>
+        <div v-else class="tpl-empty">
+          <FileText :size="40" :stroke-width="1.5" />
+          <div class="tpl-empty-title">{{ t('templates_empty_title') }}</div>
+          <div class="tpl-empty-desc">{{ t('templates_empty_desc') }}</div>
+          <Button size="default" class="tpl-empty-btn px-6 min-w-[120px]" @click="onNew">
+            <Plus :size="16" /> {{ t('templates_empty_new') }}
+          </Button>
+        </div>
+      </template>
 
-    <TemplateEditorDialog :open="editorOpen" :editing="editing" @close="editorOpen = false" @save="onEditorSave" />
+      <TemplateEditorDialog :open="editorOpen" :editing="editing" @close="editorOpen = false" @save="onEditorSave" />
 
-    <TemplateGenerateDialog :open="genOpen" @close="genOpen = false" @saved="onGenerateSaved" />
+      <TemplateGenerateDialog :open="genOpen" @close="genOpen = false" @saved="onGenerateSaved" />
 
-    <VariableFillDialog
-      :open="fillState.open"
-      :defs="fillState.defs"
-      @close="fillState.open = false"
-      @confirm="onFillConfirm"
-    />
+      <VariableFillDialog
+        :open="fillState.open"
+        :defs="fillState.defs"
+        @close="fillState.open = false"
+        @confirm="onFillConfirm"
+      />
 
-    <ConfirmDialog
-      :open="!!deleteTarget"
-      :title="t('templates_delete_title')"
-      :message="t('templates_delete_msg')"
-      :confirm-text="t('templates_delete_btn')"
-      @update:open="(v) => !v && (deleteTarget = null)"
-      @confirm="confirmDelete"
-    />
+      <ConfirmDialog
+        :open="!!deleteTarget"
+        :title="t('templates_delete_title')"
+        :message="t('templates_delete_msg')"
+        :confirm-text="t('templates_delete_btn')"
+        @update:open="(v) => !v && (deleteTarget = null)"
+        @confirm="confirmDelete"
+      />
     </div>
   </div>
 </template>

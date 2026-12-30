@@ -155,7 +155,14 @@ class WsService {
       (data) {
         if (_reconnectAttempts != 0) _reconnectAttempts = 0;
         if (data is! String) return;
-        final dynamic decoded = jsonDecode(data);
+        // P3（2026-10-25 审计）：畸形帧的 jsonDecode 异常会逃进 zone 杀死监听，
+        // 连接失去 onDone/onError 兜底——包 try/catch 静默丢弃
+        final dynamic decoded;
+        try {
+          decoded = jsonDecode(data);
+        } catch (_) {
+          return;
+        }
         if (decoded is Map<String, dynamic>) {
           _handleMessage(decoded);
         }

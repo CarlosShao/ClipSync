@@ -180,10 +180,7 @@ describe('normalizeFeatureLabels', () => {
   it('JSON 字符串 / 字符串数组 / {label|name} 对象数组统一成展示串', () => {
     expect(normalizeFeatureLabels('["a","b"]')).toEqual(['a', 'b'])
     expect(normalizeFeatureLabels(['a'])).toEqual(['a'])
-    expect(normalizeFeatureLabels([{ label: '无限设备' }, { name: '优先支持' }])).toEqual([
-      '无限设备',
-      '优先支持',
-    ])
+    expect(normalizeFeatureLabels([{ label: '无限设备' }, { name: '优先支持' }])).toEqual(['无限设备', '优先支持'])
     expect(normalizeFeatureLabels(undefined)).toEqual([])
     expect(normalizeFeatureLabels('非 JSON')).toEqual([])
     expect(normalizeFeatureLabels({ team_management: true })).toEqual([])

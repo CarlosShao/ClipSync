@@ -291,8 +291,8 @@ router.post('/send-code', sendCodeLimiter, captchaGate, async (req, res) => {
   }
 });
 
-// 发送邮箱验证码
-router.post('/send-email-code', sendCodeLimiter, async (req, res) => {
+// 发送邮箱验证码（P2-1，2026-10-25 审计：补 captchaGate——短信口有门控，邮箱口此前裸奔）
+router.post('/send-email-code', sendCodeLimiter, captchaGate, async (req, res) => {
   try {
     const { email } = req.body;
 
@@ -625,6 +625,10 @@ router.post('/verify-email-code', loginFailedLimiter, async (req, res) => {
       
       return res.status(401).json({ error: 'Invalid or expired verification code' });
     }
+
+    // 清除登录失败记录（P2-2，2026-10-25 审计：对齐 /verify-code——此前漏调导致
+    // 邮箱验证码用户 15 分钟登录 5 次即被 loginFailedLimiter 锁定，成功也计数）
+    clearLoginFailed(cleanEmail);
 
     // ===== 查找或创建用户（身份关联：先按 email/email_hash 查已有账号）=====
     let userResult = await pool.query(
@@ -1014,6 +1018,18 @@ router.post('/register', sendCodeLimiter, requireFlag('enable_signup', SIGNUP_DI
       }
     }
 
+    // === 查重：昵称是否已占用（P2-5，2026-10-25 审计：昵称是登录标识之一，
+    //     同名多账号会让 /login 昵称路径选人不确定；迁移 092 建唯一索引，注册口同步拦截）===
+    if (cleanNickname) {
+      const existingNickname = await pool.query(
+        'SELECT id FROM users WHERE lower(nickname) = lower($1)',
+        [cleanNickname]
+      );
+      if (existingNickname.rows.length > 0) {
+        return res.status(409).json({ error: 'This nickname is already taken' });
+      }
+    }
+
     // === 验证验证码 ===
     const codeResult = await pool.query(
       `SELECT id FROM verification_codes
@@ -1221,8 +1237,10 @@ router.post('/login', loginFailedLimiter, async (req, res) => {
     if (identifierField === 'nickname') {
       // 昵称登录：按 nickname → email → phone 依次查找
       // 密码登录流程：优先选择已设置密码的用户（同一昵称可能有多个用户）
+      // P2-5（2026-10-25 审计）：ILIKE 改 lower() 精确匹配（昵称含 %/_ 时 ILIKE 会误通配），
+      // 并补 ORDER BY 保证确定性；SELECT 补 is_active/registration_status 供下方拦截（P1-3）
       const nickResult = await pool.query(
-        `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled FROM users WHERE nickname ILIKE $1`,
+        `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled, registration_status, is_active FROM users WHERE lower(nickname) = lower($1) ORDER BY created_at ASC`,
         [cleanIdentifier]
       );
       if (nickResult.rows.length > 0) {
@@ -1232,7 +1250,7 @@ router.post('/login', loginFailedLimiter, async (req, res) => {
       if (!user) {
         // fallback: 尝试 email（用户可能把邮箱当昵称填了）
         const emailFallback = await pool.query(
-          `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled FROM users WHERE email = $1 OR email_hash = $2`,
+          `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled, registration_status, is_active FROM users WHERE email = $1 OR email_hash = $2`,
           [cleanIdentifier, computeFieldHash(cleanIdentifier)]
         );
         if (emailFallback.rows.length > 0) {
@@ -1242,7 +1260,7 @@ router.post('/login', loginFailedLimiter, async (req, res) => {
       if (!user) {
         // final fallback: 尝试 phone
         const phoneFallback = await pool.query(
-          `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled FROM users WHERE phone = $1 OR phone_hash = $2`,
+          `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled, registration_status, is_active FROM users WHERE phone = $1 OR phone_hash = $2`,
           [cleanIdentifier, computeFieldHash(cleanIdentifier)]
         );
         if (phoneFallback.rows.length > 0) {
@@ -1250,9 +1268,9 @@ router.post('/login', loginFailedLimiter, async (req, res) => {
         }
       }
     } else {
-      // 手机号或邮箱：直接查询
+      // 手机号或邮箱：直接查询（P1-3：补 is_active/registration_status 供下方拦截）
       const result = await pool.query(
-        `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled FROM users WHERE ${identifierField} = $1`,
+        `SELECT id, phone, email, nickname, avatar_url, password_hash, two_factor_enabled, registration_status, is_active FROM users WHERE ${identifierField} = $1`,
         [cleanIdentifier]
       );
       if (result.rows.length > 0) { user = result.rows[0]; }
@@ -1270,6 +1288,25 @@ router.post('/login', loginFailedLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    // 停用/候补账号拦截（P1-3，2026-10-25 审计）：与 /verify-code 同款——此前 /login
+    // 的 SELECT 不含这两列，密码正确即发会话，管理台「停用账号」被密码通道绕过
+    if (user.is_active === false) {
+      return res.status(403).json({
+        error: '账号已被管理员停用，如有疑问请联系客服',
+        deactivated: true,
+      });
+    }
+    if (user.registration_status === 'waitlist') {
+      return res.status(403).json({
+        error: '账号待管理员审核，通过后即可登录',
+        pendingReview: true,
+      });
+    }
+
+    // 清除登录失败记录（P3：移到 2FA 早退之前——此前 2FA 用户在早退路径上不清计数，
+    // 成功登录 5 次后反被 loginFailedLimiter 锁 15 分钟）
+    clearLoginFailed(cleanIdentifier);
+
     // 两步验证：启用则下发挑战令牌，不签发正式会话
     if (user.two_factor_enabled) {
       return res.json({ twoFactorRequired: true, challengeToken: issueTwoFactorChallengeToken(user.id) });
@@ -1281,19 +1318,11 @@ router.post('/login', loginFailedLimiter, async (req, res) => {
       return { mergedCount: 0, movedClips: 0 };
     });
 
-    // 清除登录失败记录
-    clearLoginFailed(cleanIdentifier);
-
     await detectAndNotifyNewLogin(user.id, {
       deviceName: req.body.deviceName,
       platform: req.body.platform,
       ip: req.ip || req.connection.remoteAddress,
     });
-
-    // 两步验证：启用则下发挑战令牌，不签发正式会话
-    if (user.two_factor_enabled) {
-      return res.json({ twoFactorRequired: true, challengeToken: issueTwoFactorChallengeToken(user.id) });
-    }
 
     // AN-12：强制管理员两步验证（force_2fa_for_admin）——管理角色未绑定 2FA 时拦截登录
     if (await shouldForceTwoFactorForAdmin(user)) {
@@ -1400,6 +1429,16 @@ router.put('/profile', authenticateToken, async (req, res) => {
       }
     }
 
+    // 头像格式白名单（P3，2026-10-25 审计：对齐 admin/users.js 的口径，防任意字符串入库）
+    if (avatarUrl !== undefined && avatarUrl !== null && avatarUrl !== '') {
+      const avatarStr = String(avatarUrl);
+      const acceptable =
+        /^https?:\/\//i.test(avatarStr) || /^data:image\/[a-z0-9.+-]+;base64,/i.test(avatarStr);
+      if (!acceptable) {
+        return res.status(400).json({ error: 'Avatar must be an http(s) URL or a data:image base64 value' });
+      }
+    }
+
     const result = await pool.query(
       `UPDATE users SET
         nickname = COALESCE($1, nickname),
@@ -1440,18 +1479,20 @@ router.delete('/account', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Please type DELETE to confirm' });
     }
 
-    // 如果账户有密码，验证密码
-    if (password) {
-      const userResult = await pool.query(
-        'SELECT password_hash FROM users WHERE id = $1',
-        [userId]
-      );
-      
-      if (userResult.rows.length > 0 && userResult.rows[0].password_hash) {
-        const valid = await bcrypt.compare(password, userResult.rows[0].password_hash);
-        if (!valid) {
-          return res.status(401).json({ error: 'Incorrect password' });
-        }
+    // 有密码的账户必须验密后才能销户（P3，2026-10-25 审计：原实现仅当「传了 password」
+    // 才校验——被盗 token 可无密码确认直接删号；口径对齐 change-password）
+    const pwResult = await pool.query(
+      'SELECT password_hash FROM users WHERE id = $1',
+      [userId]
+    );
+    const pwHash = pwResult.rows[0]?.password_hash;
+    if (pwHash) {
+      if (!password) {
+        return res.status(400).json({ error: 'Password is required to delete this account' });
+      }
+      const pwValid = await bcrypt.compare(password, pwHash);
+      if (!pwValid) {
+        return res.status(401).json({ error: 'Incorrect password' });
       }
     }
 

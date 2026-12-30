@@ -265,10 +265,7 @@ watch(maxHistoryCeiling, (ceiling) => {
             :selected="maxHistoryModel === '999999'"
             :disabled="!canUnlimitedHistory || historyDisabled(999999)"
             @select="(v) => (maxHistoryModel = v)"
-            >{{ t('hist_unl')
-            }}{{
-              !canUnlimitedHistory ? ` (${t('upgrade_required')})` : ''
-            }}</CustomSelectOption
+            >{{ t('hist_unl') }}{{ !canUnlimitedHistory ? ` (${t('upgrade_required')})` : '' }}</CustomSelectOption
           >
         </template>
       </CustomSelect>
@@ -298,7 +295,6 @@ watch(maxHistoryCeiling, (ceiling) => {
   border-radius: var(--radius-md);
   gap: 16px;
 }
-
 
 /* 服务器地址：输入框 + 操作按钮需要纵向排布 */
 .sg-row--stack {

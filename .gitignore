@@ -181,3 +181,14 @@ backups/
 
 # 仓库根的支付宝授权函草稿（业务文档，不入库；见 v1 审计 P3「仓库卫生」）
 支付宝授权函-*.docx
+
+# 2026-10-25 审计·仓库卫生：2019 年遗留目录退出追踪（文件保留在磁盘，需要时从 git 历史找回）
+StreamApiTest/
+k8s/
+clipboard-dump/
+backups/old-settings-v1/
+# 审计过程产物
+.verify-invoice/
+.verify-ui/
+audit-out-*/
+.alma-snapshots

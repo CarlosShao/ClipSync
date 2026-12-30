@@ -158,36 +158,48 @@ async function checkDeviceLimit(req, res, next) {
   }
 
   try {
-    const userId = req.user.userId;
-    const plan = req.user.plan;
+    const verdict = await ensureDeviceQuota(req.user.userId, req.user.plan);
+    if (!verdict.ok) {
+      return res.status(verdict.status).json(verdict.body);
+    }
+    next();
+  } catch (err) {
+    logger.error('Device limit check error:', { error: err.message });
+    res.status(500).json({ error: 'Device limit check failed' });
+  }
+}
 
-    // 管理员绕过所有限制
-    if (plan && plan.isUnlimited) return next();
+/**
+ * 设备配额判定的唯一实现（P2-8，2026-10-25 审计抽出）：
+ * checkDeviceLimit 中间件与扫码配对兑换（routes/device.js pairing/redeem，
+ * 匿名进入、handler 内才解析出 userId，挂不了中间件）共用同一口径，
+ * 避免「正常注册受限、扫码配对无限加设备」的旁路。
+ * @returns {Promise<{ok:true}|{ok:false,status:number,body:object}>}
+ */
+async function ensureDeviceQuota(userId, plan) {
+  // 管理员绕过所有限制
+  if (plan && plan.isUnlimited) return { ok: true };
+  if (!plan) return { ok: true };
 
-    if (!plan) return next();
-    
-    // 获取用户当前设备数量
-    const deviceCountResult = await pool.query(
-      'SELECT COUNT(*) as count FROM devices WHERE user_id = $1',
-      [userId]
-    );
-    
-    const currentDeviceCount = parseInt(deviceCountResult.rows[0].count);
-    
-    if (currentDeviceCount >= plan.maxDevices) {
-      return res.status(403).json({
+  const deviceCountResult = await pool.query(
+    'SELECT COUNT(*) as count FROM devices WHERE user_id = $1',
+    [userId]
+  );
+  const currentDeviceCount = parseInt(deviceCountResult.rows[0].count);
+
+  if (currentDeviceCount >= plan.maxDevices) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
         error: `Device limit reached (${plan.maxDevices} devices)`,
         currentCount: currentDeviceCount,
         maxDevices: plan.maxDevices,
         upgradeUrl: '/subscribe',
-      });
-    }
-    
-    next();
-  } catch (err) {
-    logger.error('Device limit check error:', err);
-    res.status(500).json({ error: 'Device limit check failed' });
+      },
+    };
   }
+  return { ok: true };
 }
 
 /**
@@ -305,6 +317,7 @@ export {
   subscriptionCheck,
   requireFeature,
   checkDeviceLimit,
+  ensureDeviceQuota,
   checkClipboardLimit,
   checkTrialEligibility,
   downgradeToFree,

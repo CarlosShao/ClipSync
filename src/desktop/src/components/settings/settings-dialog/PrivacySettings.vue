@@ -194,7 +194,14 @@ async function handleChangePassword() {
     <div class="sg-row">
       <div class="sg-label">
         <div class="sg-name">{{ t('sg_privacy_e2e', '端到端加密') }}</div>
-        <div class="sg-hint">{{ t('sg_privacy_e2e_h', '开启后新同步的剪贴内容将以端到端加密传输与存储；服务端全文搜索/OCR 等明文能力对该内容失效') }}</div>
+        <div class="sg-hint">
+          {{
+            t(
+              'sg_privacy_e2e_h',
+              '开启后新同步的剪贴内容将以端到端加密传输与存储；服务端全文搜索/OCR 等明文能力对该内容失效',
+            )
+          }}
+        </div>
       </div>
       <Switch :model-value="e2eEnabled" @update:model-value="(v: boolean) => setE2eEnabled(v)" />
     </div>
@@ -318,13 +325,7 @@ async function handleChangePassword() {
       </div>
       <div class="pwd-field">
         <label class="pwd-label">{{ t('pwd_new') }}</label>
-        <Input
-          v-model="pwdNew"
-          type="password"
-          class="sg-input--block"
-          :placeholder="t('pwd_new_ph')"
-          minlength="8"
-        />
+        <Input v-model="pwdNew" type="password" class="sg-input--block" :placeholder="t('pwd_new_ph')" minlength="8" />
       </div>
       <div class="pwd-field">
         <label class="pwd-label">{{ t('pwd_confirm') }}</label>

@@ -83,7 +83,11 @@ watch(status, (s) => {
 
 // P0-C C3：原 esc()/hlVars() 三份副本已抽到 utils/htmlText.highlightTemplateVars —— 豁免理由留在 SFC 里就没法被单测覆盖
 function extractPreviewVars(content: string): string[] {
-  return [...new Set((content.match(/\{\{\s*([^:{}]+?)\s*\}\}/g) || []).map((m) => m.replace(/[{}]/g, '').trim()).filter(Boolean))]
+  return [
+    ...new Set(
+      (content.match(/\{\{\s*([^:{}]+?)\s*\}\}/g) || []).map((m) => m.replace(/[{}]/g, '').trim()).filter(Boolean),
+    ),
+  ]
 }
 
 // --- 流程控制 ---
@@ -133,12 +137,7 @@ watch(
 </script>
 
 <template>
-  <ModalDialog
-    :open="open"
-    :title="tf('tpl_ai_gen_dialog_title', 'AI 生成模板')"
-    max-width="560px"
-    @close="close"
-  >
+  <ModalDialog :open="open" :title="tf('tpl_ai_gen_dialog_title', 'AI 生成模板')" max-width="560px" @close="close">
     <div class="tgd-form">
       <!-- 意图输入：始终可见，生成后仍可修改后重新生成 -->
       <div class="tgd-field">
@@ -146,10 +145,7 @@ watch(
         <Textarea
           id="tgd-intent"
           v-model="intent"
-          :placeholder="tf(
-            'tpl_ai_gen_intent_ph',
-            '例如：一个每日站会汇报模板，包含昨日进展、今日计划、当前阻塞…',
-          )"
+          :placeholder="tf('tpl_ai_gen_intent_ph', '例如：一个每日站会汇报模板，包含昨日进展、今日计划、当前阻塞…')"
           class="tgd-intent min-h-[88px]"
           :disabled="status === 'loading'"
         />
@@ -184,12 +180,9 @@ watch(
           <div class="tgd-preview-body" v-html="highlightTemplateVars(parsed.content, false)"></div>
           <div v-if="parsed.variables.length" class="tgd-preview-vars">
             <span class="tgd-vars-label">{{ tf('tpl_ai_gen_vars', '变量') }}</span>
-            <span
-              v-for="v in parsed.variables"
-              :key="v"
-              :class="['var-chip', isBuiltinVar(v) ? 'builtin' : 'user']"
-              >{{ '{' + '{' + v + '}' + '}' }}</span
-            >
+            <span v-for="v in parsed.variables" :key="v" :class="['var-chip', isBuiltinVar(v) ? 'builtin' : 'user']">{{
+              '{' + '{' + v + '}' + '}'
+            }}</span>
           </div>
         </div>
       </template>
@@ -204,13 +197,21 @@ watch(
         <Button size="default" class="px-6 min-w-[100px] rounded-md" :disabled="status === 'loading'" @click="generate">
           <Loader2 v-if="status === 'loading'" :size="14" class="animate-spin" />
           <Sparkles v-else :size="14" />
-          <span>{{ status === 'loading' ? tf('inline_ai_generating', '正在生成…') : tf('tpl_ai_gen_generate', '生成') }}</span>
+          <span>{{
+            status === 'loading' ? tf('inline_ai_generating', '正在生成…') : tf('tpl_ai_gen_generate', '生成')
+          }}</span>
         </Button>
       </template>
 
       <!-- 结果态：保存为模板 / 重新生成（保留意图重跑）/ 放弃 -->
       <template v-else>
-        <Button variant="outline" size="default" class="px-6 min-w-[100px] rounded-md" :disabled="saving" @click="close">
+        <Button
+          variant="outline"
+          size="default"
+          class="px-6 min-w-[100px] rounded-md"
+          :disabled="saving"
+          @click="close"
+        >
           {{ tf('inline_ai_discard', '放弃') }}
         </Button>
         <Button

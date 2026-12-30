@@ -254,7 +254,8 @@ export interface AdminSession {
   isCurrent: boolean;
 }
 
-export interface AdminSessionListParams extends ListParams {}
+/** 会话列表查询参数（与 ListParams 同型；独立命名保留语义） */
+export type AdminSessionListParams = ListParams;
 
 
 // ─────────────────────── 角色权限域 ───────────────────────

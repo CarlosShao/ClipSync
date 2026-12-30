@@ -47,7 +47,7 @@ static MONITOR_SHUTDOWN: Mutex<Option<clipboard_win::monitor::Shutdown>> = Mutex
 /// Signal the running monitor to exit by dropping its Shutdown handle.
 /// Safe to call even if no monitor is running.
 pub fn request_stop_monitor() {
-    if let Some(s) = MONITOR_SHUTDOWN.lock().unwrap().take() {
+    if let Some(s) = MONITOR_SHUTDOWN.lock().unwrap_or_else(|e| e.into_inner()).take() {
         drop(s); // Drop posts a WM_CLIPBOARDUPDATE with CLOSE_PARAM → recv() returns Ok(false)
     }
 }
@@ -64,13 +64,13 @@ static IGNORE_NEXT_IMAGE_HASH: Mutex<Option<u64>> = Mutex::new(None);
 /// Tell the monitor to ignore the next clipboard change equal to `content`.
 /// Called from `set_clipboard_content` (and friends) before/around the write.
 pub fn ignore_next_clipboard(content: &str) {
-    *IGNORE_NEXT.lock().unwrap() = Some(content.to_string());
+    *IGNORE_NEXT.lock().unwrap_or_else(|e| e.into_inner()) = Some(content.to_string());
 }
 
 /// Tell the monitor to ignore the next clipboard change matching this image hash.
 /// Called from `set_clipboard_image` before writing an image to the clipboard.
 pub fn ignore_next_image_hash(hash: u64) {
-    *IGNORE_NEXT_IMAGE_HASH.lock().unwrap() = Some(hash);
+    *IGNORE_NEXT_IMAGE_HASH.lock().unwrap_or_else(|e| e.into_inner()) = Some(hash);
 }
 
 /// 检测剪贴板是否被来源应用标记为"勿监听/敏感"（1Password、Bitwarden、KeePass、
@@ -192,7 +192,7 @@ pub fn start_monitor(app_handle: AppHandle, stop_flag: Arc<AtomicBool>) {
         while wake_rx.recv().is_ok() {
             // 一次唤醒把队列排空，避免"token 被限流丢弃 → 帧残留"
             loop {
-                let item = { queue_worker.lock().unwrap().pop_front() };
+                let item = { queue_worker.lock().unwrap_or_else(|e| e.into_inner()).pop_front() };
                 let Some((raw, src, size)) = item else { break };
                 if let Some((data_url, _raw_hash)) = encode_clipboard_raw_to_png(&raw, src) {
                     // ECHO guard uses the PNG *content* hash (fnv64 over the encoded data URL),
@@ -204,7 +204,7 @@ pub fn start_monitor(app_handle: AppHandle, stop_flag: Arc<AtomicBool>) {
                     // distinct screenshot in a burst syncs.
                     let png_content_hash = fnv64(data_url.as_bytes());
                     {
-                        let mut ig = IGNORE_NEXT_IMAGE_HASH.lock().unwrap();
+                        let mut ig = IGNORE_NEXT_IMAGE_HASH.lock().unwrap_or_else(|e| e.into_inner());
                         if let Some(ignored) = ig.take() {
                             if ignored == png_content_hash {
                                 debug!("[ClipMon] IMAGE: echo png_content_hash={:016x} matched IGNORE_NEXT_IMAGE_HASH, skip emit", png_content_hash);
@@ -283,7 +283,7 @@ pub fn start_monitor(app_handle: AppHandle, stop_flag: Arc<AtomicBool>) {
         };
 
         // Store the shutdown handle so the stop command can unblock recv().
-        *MONITOR_SHUTDOWN.lock().unwrap() = Some(monitor.shutdown_channel());
+        *MONITOR_SHUTDOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(monitor.shutdown_channel());
 
         loop {
             // stop_flag = is_monitoring: true = running, false = should stop.
@@ -388,7 +388,7 @@ fn handle_content(
             // clipboard (paste / sync / copy button), skip it so we don't pop a summary
             // for our own write. Consume the guard on match.
             {
-                let mut ig = IGNORE_NEXT.lock().unwrap();
+                let mut ig = IGNORE_NEXT.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(ignored) = ig.take() {
                     if ignored == text {
                         debug!("[ClipMon] TEXT: echo of own write ({} chars), skip", text.len());
@@ -467,7 +467,7 @@ fn handle_content(
             // on paste). We NEVER re-read the live clipboard later — doing so would resolve
             // every queued message to the LATEST image and re-introduce the burst-loss bug.
             {
-                let mut q = queue.lock().unwrap();
+                let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
                 if q.len() >= MAX_IMAGE_QUEUE {
                     // A4 ③：编码跟不上 → 丢最旧的一帧并告警，绝不无界堆积
                     q.pop_front();

@@ -303,9 +303,7 @@ const verdictText = computed(() => {
 })
 
 /** 结论行是否该按「坏消息」配色：一条都退不了时才告警，有可退单就按正常提示 */
-const verdictIsWarn = computed(
-  () => Boolean(verdictText.value) && !orders.value.some((o) => o.refundable),
-)
+const verdictIsWarn = computed(() => Boolean(verdictText.value) && !orders.value.some((o) => o.refundable))
 
 /** 按钮下方（或替代按钮）那一行状态/原因 */
 function rowHint(o: RefundableOrder): string {
@@ -334,7 +332,7 @@ function onRefundClick(o: RefundableOrder) {
   <!-- fx/SpotlightCard：光标跟随柔光（与统计卡 / 资料卡同一配方）。
        注意光斑是 z-index:-1 + isolation 的夹层 ⇒ 位于「本卡 background 之上、内容之下」，
        所以卡片自带的不透明底色不会把它盖掉。 -->
-  <FxSpotlightCard class="pmc" v-fx-tilt="6" :spotlight-color="STAT_SPOT">
+  <FxSpotlightCard v-fx-tilt="6" class="pmc" :spotlight-color="STAT_SPOT">
     <div class="pmc-head">
       <div class="pmc-title">{{ t('prof_plan_section') }}</div>
       <div class="pmc-plan">
@@ -352,12 +350,12 @@ function onRefundClick(o: RefundableOrder) {
     <div class="pmc-actions">
       <!-- fx/StarBorder：主 CTA 绕边流光（与剪贴板「新建剪贴」、模板库「新建模板」、
            设备「生成配对码」同一套配方：accent 70% 混白、2px 边缝、5s 一圈） -->
-<StarBorder as="div" custom-class="pmc-cta-border" :color="CTA_GLOW" speed="5s" :thickness="2">
-            <Button v-if="upgradable" class="pmc-btn" @click="emit('open-modal', 'pricing')">
-        <Crown :size="14" />
-        <span>{{ t('sub_upgrade_plan') }}</span>
-      </Button>
-            </StarBorder>
+      <StarBorder as="div" custom-class="pmc-cta-border" :color="CTA_GLOW" speed="5s" :thickness="2">
+        <Button v-if="upgradable" class="pmc-btn" @click="emit('open-modal', 'pricing')">
+          <Crown :size="14" />
+          <span>{{ t('sub_upgrade_plan') }}</span>
+        </Button>
+      </StarBorder>
       <Button v-if="refundable" variant="outline" class="pmc-btn" @click="openRefund">
         <Undo2 :size="14" />
         <span>{{ t('refund_request_btn') }}</span>
@@ -377,10 +375,7 @@ function onRefundClick(o: RefundableOrder) {
         <div v-if="submittedNotice" class="pmc-notice">{{ submittedNotice }}</div>
         <div v-if="listNotice" class="pmc-notice pmc-notice--warn">{{ listNotice }}</div>
         <!-- 结论先行：一条都退不了时，别让用户对着 4 行「已退款」自己猜 -->
-        <div
-          v-if="verdictText"
-          :class="['pmc-notice', verdictIsWarn ? 'pmc-notice--warn' : '']"
-        >
+        <div v-if="verdictText" :class="['pmc-notice', verdictIsWarn ? 'pmc-notice--warn' : '']">
           {{ verdictText }}
         </div>
         <div v-if="ordersLoading" class="pmc-state">{{ t('refund_loading') }}</div>

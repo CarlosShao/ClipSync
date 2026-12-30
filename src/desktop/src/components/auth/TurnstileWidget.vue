@@ -88,13 +88,10 @@ async function loadChallenge() {
   try {
     const res = await api<{ code?: number; data?: Record<string, unknown>; background?: string }>(
       'GET',
-      '/api/auth/captcha-challenge'
+      '/api/auth/captcha-challenge',
     )
     // ⚠️ 包裹结构：题目在 res.data.data 里（兼容万一被展平的情况）
-    const d = ((res.data as { data?: Record<string, unknown> })?.data ?? res.data ?? {}) as Record<
-      string,
-      unknown
-    >
+    const d = ((res.data as { data?: Record<string, unknown> })?.data ?? res.data ?? {}) as Record<string, unknown>
     const background = typeof d?.background === 'string' ? (d.background as string) : ''
     const token = typeof d?.token === 'string' ? (d.token as string) : ''
     if (disposed || !res.ok || !background || !token) {
@@ -177,10 +174,7 @@ async function renderProvider() {
 
 onMounted(async () => {
   try {
-    const res = await api<{ provider?: string; enabled?: boolean; siteKey?: string }>(
-      'GET',
-      '/api/auth/captcha-config'
-    )
+    const res = await api<{ provider?: string; enabled?: boolean; siteKey?: string }>('GET', '/api/auth/captcha-config')
     if (disposed || !res.ok || !res.data?.enabled) return
     cfgLoaded = true
     provider = res.data.provider || (res.data.siteKey ? 'turnstile' : 'off')
@@ -199,7 +193,7 @@ watch(
   () => props.open,
   async (v) => {
     if (v) await renderProvider()
-  }
+  },
 )
 
 onBeforeUnmount(() => {

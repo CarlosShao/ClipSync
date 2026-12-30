@@ -10,11 +10,7 @@ import { useI18n } from '@/composables/useI18n'
 import { useConfigStore } from '@/stores/configStore'
 import { useMenuAccess } from '@/composables/useMenuAccess'
 import PlanCards from '@/components/pricing/PlanCards.vue'
-import {
-  formatExpiryDate,
-  hasUpgradeHeadroom,
-  resolveCurrentSubscription,
-} from '@/composables/useSubscriptionAccess'
+import { formatExpiryDate, hasUpgradeHeadroom, resolveCurrentSubscription } from '@/composables/useSubscriptionAccess'
 import type { PricingPlan } from '@/composables/usePlanLimits'
 import type { BillingCycle } from '@/composables/useSubscriptionAccess'
 

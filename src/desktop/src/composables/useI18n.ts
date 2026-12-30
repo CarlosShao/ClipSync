@@ -33,7 +33,9 @@ applyDocumentLang(_lang.value)
  *   · 其它未知值 / 空                            → en（与 detectInitialLang「其余一律英文」一致）
  */
 export function normalizeUiLocale(raw?: string | null): Lang {
-  const v = String(raw ?? '').trim().toLowerCase()
+  const v = String(raw ?? '')
+    .trim()
+    .toLowerCase()
   if (v.startsWith('zh')) return 'zh'
   if (v.startsWith('en')) return 'en'
   return 'en'

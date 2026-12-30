@@ -113,11 +113,7 @@ async function uploadChunk(uploadId: string, chunkIndex: number, chunk: Blob, re
 /** Complete (merge) the upload on the server.
  *  extraBody: 随 complete 请求附加的字段（D1 剪贴板文件自动同步传 clipboardItemId，
  *  服务端 S2 收到后不建新条目，改为 UPDATE 该条目并广播）。 */
-async function completeUpload(
-  uploadId: string,
-  deviceId?: string,
-  extraBody?: Record<string, any>,
-): Promise<any> {
+async function completeUpload(uploadId: string, deviceId?: string, extraBody?: Record<string, any>): Promise<any> {
   const res = await api('POST', `/api/upload/complete/${uploadId}`, {
     deviceId,
     ...(extraBody || {}),

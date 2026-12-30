@@ -183,10 +183,7 @@ function adminConsoleUrl(path: string): string {
 // 签发失败（非超管/网络/Redis 不可用）降级为纯外链，走常规登录页。
 async function openAdminConsole() {
   try {
-    const resp = await api<{ code: number; data: { code: string; expiresIn: number } }>(
-      'POST',
-      '/api/admin/sso/token',
-    )
+    const resp = await api<{ code: number; data: { code: string; expiresIn: number } }>('POST', '/api/admin/sso/token')
     // api() 不解响应壳：resp.data 为响应体 { code, data }，真实凭据在 resp.data.data.code
     const ssoCode = resp.ok ? resp.data?.data?.code : undefined
     if (!ssoCode) throw new Error(resp.error || 'SSO 凭据签发失败')
@@ -204,8 +201,7 @@ async function openAdminConsole() {
 <template>
   <aside :class="['sidebar', { 'sidebar--collapsed': isCollapsed }]" role="navigation" :aria-label="t('app_name')">
     <!-- ===== Header（折叠开关在标题栏；折叠态点这块空白即可展开） ===== -->
-    <div v-show="isCollapsed" class="sb-header sb-header--clickable" @click="emit('toggle')">
-    </div>
+    <div v-show="isCollapsed" class="sb-header sb-header--clickable" @click="emit('toggle')"></div>
     <!-- 展开态：原来是个空 div（用户反馈的"左上角一块留白"）。
          这里**不放 logo** —— 标题栏左上角已经有品牌标识了，再放一个就是重复（用户明确否掉）。
          放的是与下方【系统】同级的分类标题，给上面那组导航一个归属。 -->
@@ -636,9 +632,7 @@ async function openAdminConsole() {
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  background:
-    radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 58%),
-    var(--success);
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 58%), var(--success);
   box-shadow:
     0 0 0 2.5px color-mix(in srgb, var(--success) 13%, transparent),
     0 0 7px color-mix(in srgb, var(--success) 32%, transparent);

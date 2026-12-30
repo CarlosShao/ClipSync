@@ -3,7 +3,11 @@ import { computed } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { useConfigStore } from '@/stores/configStore'
 import { ChevronRight } from 'lucide-vue-next'
-import { formatExpiryDate, loadCurrentSubscription, resolveCurrentSubscription } from '@/composables/useSubscriptionAccess'
+import {
+  formatExpiryDate,
+  loadCurrentSubscription,
+  resolveCurrentSubscription,
+} from '@/composables/useSubscriptionAccess'
 
 const { t, tf } = useI18n()
 const configStore = useConfigStore()

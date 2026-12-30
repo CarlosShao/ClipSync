@@ -95,11 +95,23 @@ function handleClose() {
       <div class="img-preview-bar">
         <span class="img-preview-label">Image</span>
         <div class="img-preview-zoom">
-          <Button variant="outline" size="icon-sm" :disabled="imgZoom <= IMG_ZOOM_MIN" :title="tf('img_zoom_out', '缩小')" @click="zoomOut">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            :disabled="imgZoom <= IMG_ZOOM_MIN"
+            :title="tf('img_zoom_out', '缩小')"
+            @click="zoomOut"
+          >
             <ZoomOut :size="15" />
           </Button>
           <span class="img-zoom-level">{{ Math.round(imgZoom * 100) }}%</span>
-          <Button variant="outline" size="icon-sm" :disabled="imgZoom >= IMG_ZOOM_MAX" :title="tf('img_zoom_in', '放大')" @click="zoomIn">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            :disabled="imgZoom >= IMG_ZOOM_MAX"
+            :title="tf('img_zoom_in', '放大')"
+            @click="zoomIn"
+          >
             <ZoomIn :size="15" />
           </Button>
           <Button

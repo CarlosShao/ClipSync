@@ -24,7 +24,14 @@ import ImagePreview from '@/components/doc-preview/ImagePreview.vue'
 import TextPreview from '@/components/doc-preview/TextPreview.vue'
 import { isHtmlContent, sanitizeHtml } from '@/utils/html'
 import { parseTable } from '@/utils/table'
-import { detectFileType, extractToc, extractHtmlToc, ensureHeadingIds, pptxSlideTextLines, type TocItem } from '@/utils/docPreview'
+import {
+  detectFileType,
+  extractToc,
+  extractHtmlToc,
+  ensureHeadingIds,
+  pptxSlideTextLines,
+  type TocItem,
+} from '@/utils/docPreview'
 import './modal-shared.css'
 
 const props = defineProps<{ previewItem?: any; previewType?: string }>()
@@ -690,7 +697,12 @@ async function loadFileContent(item: any) {
           let finalContent = content
           try {
             const parsed = JSON.parse(content)
-            if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'string' && parsed[0].includes('\\')) {
+            if (
+              Array.isArray(parsed) &&
+              parsed.length > 0 &&
+              typeof parsed[0] === 'string' &&
+              parsed[0].includes('\\')
+            ) {
               // Path array — try reading actual file content
               try {
                 const fileContent = await tauri.readFileContent(parsed[0])
@@ -893,11 +905,7 @@ watch(() => props.previewItem, handlePreviewItemChange, { immediate: true })
       />
 
       <!-- Word (.docx) rendering with TOC -->
-      <DocxPreview
-        v-else-if="detectFileType(previewFileName) === 'docx' && docxHtml"
-        :html="docxHtml"
-        :toc="docxToc"
-      />
+      <DocxPreview v-else-if="detectFileType(previewFileName) === 'docx' && docxHtml" :html="docxHtml" :toc="docxToc" />
 
       <!-- Excel (.xlsx / .xls) multi-sheet rendering -->
       <SpreadsheetPreview

@@ -21,7 +21,10 @@ export function renderMarkdown(text: string): string {
       // 再做同样的去重后缀，保证目录项 id 与正文锚点一一对应
       const raw = String(text)
         .replace(/<[^>]+>/g, '')
-        .replace(/&amp;|&lt;|&gt;|&quot;|&#39;/g, (s) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[s] || s)
+        .replace(
+          /&amp;|&lt;|&gt;|&quot;|&#39;/g,
+          (s) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[s] || s,
+        )
         .replace(/[*_`]/g, '')
       let id = raw
         .toLowerCase()
@@ -266,7 +269,9 @@ export function extractHtmlToc(html: string): TocItem[] {
     const depth = parseInt(m[1], 10)
     const explicitId = m[2] || ''
     // Strip nested tags from heading text
-    const rawText = String(m[3]).replace(/<[^>]+>/g, '').trim()
+    const rawText = String(m[3])
+      .replace(/<[^>]+>/g, '')
+      .trim()
     if (!rawText) continue
     let id = explicitId
     if (!id) {
@@ -337,9 +342,7 @@ export function ensureHeadingIds(html: string): string {
 export function pptxSlideTextLines(xml: string): string[] {
   if (!xml) return []
   const textMatches = xml.match(/<a:t[^>]*>([^<]*)<\/a:t>/g) || []
-  return textMatches
-    .map((m) => decodeXmlText(m.replace(/<[^>]+>/g, '').trim()))
-    .filter(Boolean)
+  return textMatches.map((m) => decodeXmlText(m.replace(/<[^>]+>/g, '').trim())).filter(Boolean)
 }
 
 const XML_NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }

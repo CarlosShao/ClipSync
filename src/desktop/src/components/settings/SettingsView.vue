@@ -66,8 +66,16 @@ const reviewItems = ref<ReviewItem[] | null>(null)
 // 快照行携带分节 key，供 AI 输出回填与「前往设置」跳转
 const REVIEW_SNAPSHOT: { key: string; label: string; value: () => string }[] = [
   { key: 'general', label: '自动同步', value: () => (configStore.autoSync ? '开' : '关') },
-  { key: 'general', label: '同步间隔', value: () => (configStore.syncInterval === 0 ? '实时' : configStore.syncInterval + ' 分钟') },
-  { key: 'data', label: '历史上限', value: () => (configStore.maxHistory >= 999999 ? '不限' : configStore.maxHistory + ' 条') },
+  {
+    key: 'general',
+    label: '同步间隔',
+    value: () => (configStore.syncInterval === 0 ? '实时' : configStore.syncInterval + ' 分钟'),
+  },
+  {
+    key: 'data',
+    label: '历史上限',
+    value: () => (configStore.maxHistory >= 999999 ? '不限' : configStore.maxHistory + ' 条'),
+  },
   { key: 'general', label: '图片压缩', value: () => (configStore.imageCompress ? '开' : '关') },
   { key: 'privacy', label: '隐私模式', value: () => (configStore.privacyMode ? '开' : '关') },
   { key: 'privacy', label: '失焦自动隐藏敏感内容', value: () => (configStore.autoBlur ? '开' : '关') },
@@ -105,11 +113,7 @@ function runReview() {
   showReview.value = true
   reviewItems.value = null
   // prompt 按当前界面语言取（zh/en 双份见 utils/inlinePrompts.ts），末尾附语言要求
-  reviewAi.run(
-    inlinePromptFor('review'),
-    buildReviewContext(),
-    { maxTokens: 4096 },
-  ).then(() => {
+  reviewAi.run(inlinePromptFor('review'), buildReviewContext(), { maxTokens: 4096 }).then(() => {
     if (reviewAi.status.value === 'done') reviewItems.value = parseReview(reviewAi.text.value)
   })
 }
@@ -161,9 +165,19 @@ const sections = computed<Section[]>(() => {
     { key: 'general', icon: Settings2, label: t('sg_gen'), desc: tf('set_d_general', '启动、语言与服务器连接') },
     { key: 'appearance', icon: Palette, label: t('sg_appear'), desc: tf('set_d_appearance', '主题、字号与界面风格') },
     { key: 'shortcuts', icon: Keyboard, label: t('sg_shortcuts'), desc: tf('set_d_shortcuts', '全局快捷键与录制') },
-    { key: 'vars', icon: Variable, label: t('sg_tpl_vars', '模板变量'), desc: tf('set_d_vars', '模板变量的默认值管理') },
+    {
+      key: 'vars',
+      icon: Variable,
+      label: t('sg_tpl_vars', '模板变量'),
+      desc: tf('set_d_vars', '模板变量的默认值管理'),
+    },
     { key: 'ai', icon: Sparkles, label: t('sg_ai'), desc: tf('set_d_ai', 'AI 模型与提供商配置'), gated: true },
-    { key: 'workflow', icon: Workflow, label: t('sg_workflow', '自动化'), desc: tf('set_d_workflow', '剪贴自动化规则') },
+    {
+      key: 'workflow',
+      icon: Workflow,
+      label: t('sg_workflow', '自动化'),
+      desc: tf('set_d_workflow', '剪贴自动化规则'),
+    },
     {
       key: 'subscription',
       icon: CreditCard,
@@ -387,7 +401,12 @@ onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll)
             <li v-for="(it, i) in reviewItems" :key="i" class="review-item" :class="'lv-' + it.level">
               <span class="review-dot" />
               <span class="review-advice">{{ it.advice }}</span>
-              <button v-if="it.level !== 'ok'" type="button" class="pl-btn pl-btn--sm review-goto" @click="gotoSection(it.key)">
+              <button
+                v-if="it.level !== 'ok'"
+                type="button"
+                class="pl-btn pl-btn--sm review-goto"
+                @click="gotoSection(it.key)"
+              >
                 {{ tf('inline_ai_goto_setting', '前往设置') }}
               </button>
             </li>
@@ -404,7 +423,11 @@ onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll)
         <NotificationsSubPage v-else-if="activeSubPage === 'notifications'" @back="goBack" />
         <ExportSubPage v-else-if="activeSubPage === 'export'" @back="goBack" />
         <FeedbackSubPage v-else-if="activeSubPage === 'feedback'" @back="goBack" />
-        <PricingSubPage v-else-if="activeSubPage === 'pricing'" @back="goBack" @open-modal="(type) => emit('open-modal', type)" />
+        <PricingSubPage
+          v-else-if="activeSubPage === 'pricing'"
+          @back="goBack"
+          @open-modal="(type) => emit('open-modal', type)"
+        />
         <BillingSubPage v-else-if="activeSubPage === 'billing'" @back="goBack" />
       </template>
 
@@ -428,7 +451,7 @@ onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll)
         </nav>
 
         <div ref="contentRef" class="set-content">
-          <section v-for="s in sections" :key="s.key" class="set-group" :id="'sec-' + s.key">
+          <section v-for="s in sections" :id="'sec-' + s.key" :key="s.key" class="set-group">
             <h3 class="gt">{{ s.label }}</h3>
             <p class="gd">{{ s.desc }}</p>
 

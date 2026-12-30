@@ -40,6 +40,9 @@ const memoryStores = {
   // 模型配置批量保存（PUT /api/ai/model-settings/batch，契约 v4）：单次请求最多 200 条写入，
   // 独立桶 + 更严阈值（10 次/分/用户），避免一条请求把库打爆、也避免挤兑 apiLimiter 额度
   modelBatch: new Map(),
+  // OAuth 设备码轮询（auth-oauth.js oauthPollLimiter）：此前声明独立但未注册，
+  // 内存模式回落共享 api 桶（P3，2026-10-25 审计补注册——与 Redis 模式的独立键对齐）
+  oauthPoll: new Map(),
 };
 
 /**
@@ -509,12 +512,14 @@ export const uploadLimiter = createRateLimiter({
 
 /**
  * 获取限流状态（用于调试）
+ * P3（2026-10-25 审计）：Redis 分支键名补 storeName 段——写入键是
+ * `ratelimit:${storeName}:${key}`，原查询漏拼 storeName 永远查不到数据。
  */
 export async function getRateLimitStatus(storeName, key) {
   const client = await getSharedRedisClient();
   if (client) {
     // Redis 模式：直接查询 Redis
-    const redisKey = `ratelimit:${key}`;
+    const redisKey = `ratelimit:${storeName}:${key}`;
     const timestamps = await client.zRangeByScore(redisKey, Date.now() - 60000, Date.now());
     return {
       count: timestamps.length,

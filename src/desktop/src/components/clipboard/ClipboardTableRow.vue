@@ -65,9 +65,7 @@ const display = useClipItemDisplay()
 const LOCAL_ID_PREFIX_RE = /^(local-|text-|img-|file-|browser-)/
 const isServerItem = computed(() => !LOCAL_ID_PREFIX_RE.test(props.item.id))
 // 「仅本机」标记（B7 / 决策 D3）：文件字节未随条目上传，对端无法还原
-const isLocalOnlyFile = computed(
-  () => props.item.type === 'file' && props.item.metadata?.localOnly === true,
-)
+const isLocalOnlyFile = computed(() => props.item.type === 'file' && props.item.metadata?.localOnly === true)
 
 // v2 原型：type-tile 图标 + 徽标类型映射
 const isLink = computed(
@@ -208,7 +206,12 @@ watch(
       <div class="clip-acts">
         <!-- 回收站视图：恢复（取消归档） + 更多，仅此两项 -->
         <template v-if="isArchive">
-          <button type="button" class="pl-icon-btn" :title="t('unarchive_action')" @click.stop="emit('unarchive', item)">
+          <button
+            type="button"
+            class="pl-icon-btn"
+            :title="t('unarchive_action')"
+            @click.stop="emit('unarchive', item)"
+          >
             <ArchiveRestore :size="14" />
           </button>
           <div class="more-wrap">
@@ -245,7 +248,12 @@ watch(
           <!-- 常驻：收藏（含收藏夹 popover） -->
           <FavoriteStarCell :item="item" />
           <!-- 常驻：AI 处理（呼出 AI dock 并附带条目内容） -->
-          <button type="button" class="pl-icon-btn" :title="t('row_ai_hint', '用 AI 处理这条')" @click.stop="emit('ai', item)">
+          <button
+            type="button"
+            class="pl-icon-btn"
+            :title="t('row_ai_hint', '用 AI 处理这条')"
+            @click.stop="emit('ai', item)"
+          >
             <Sparkles :size="14" />
           </button>
           <!-- 更多下拉：复制 / 分享 / 文件夹 / 保护 / 归档 / 过期 / 删除 -->
@@ -277,12 +285,7 @@ watch(
                 <Lock :size="14" />{{ t('protection_set') }}
               </button>
               <!-- 版本历史：仅服务端条目有历史（本地临时 id 会打到 400），故对临时项隐藏 -->
-              <button
-                v-if="isServerItem"
-                type="button"
-                class="more-item"
-                @click="emit('version-history', item)"
-              >
+              <button v-if="isServerItem" type="button" class="more-item" @click="emit('version-history', item)">
                 <History :size="14" />{{ t('modal_versions') }}
               </button>
               <button type="button" class="more-item" @click="emit('archive-toggle', item)">

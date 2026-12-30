@@ -206,7 +206,15 @@ export async function getPlanFeatures(): Promise<Record<string, boolean> | null>
  * 多组件/多实例调用共享同一缓存与在途请求，不会重复请求后端。
  */
 export function usePlanLimits() {
-  return { getPlanLimits, getMaxUploadBytes, isPlanLimitsFallback, invalidatePlanLimits, getUpgradePlanBenefits, getPlanFeatures, planFeaturesSnapshot }
+  return {
+    getPlanLimits,
+    getMaxUploadBytes,
+    isPlanLimitsFallback,
+    invalidatePlanLimits,
+    getUpgradePlanBenefits,
+    getPlanFeatures,
+    planFeaturesSnapshot,
+  }
 }
 
 // ------------------------------------------------------------------------
@@ -227,9 +235,7 @@ export interface UpgradePlanBenefits {
 // plans 列表与套餐限额同频（低频变更），复用同一 TTL；失败不缓存（下次重试）
 let plansCache: { at: number; plans: UpgradePlanBenefits[] } | null = null
 
-export async function getUpgradePlanBenefits(
-  planName: string | null | undefined,
-): Promise<UpgradePlanBenefits | null> {
+export async function getUpgradePlanBenefits(planName: string | null | undefined): Promise<UpgradePlanBenefits | null> {
   const name = String(planName || '').trim()
   if (!name) return null
   if (plansCache && Date.now() - plansCache.at < CACHE_TTL_MS) {

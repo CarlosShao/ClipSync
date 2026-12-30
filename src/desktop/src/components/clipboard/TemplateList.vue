@@ -34,7 +34,9 @@ function fmtTime(iso: string): string {
       <!-- eslint-disable-next-line vue/no-v-html -- 模板正文由用户/AI 撰写，但 highlightTemplateVars（utils/htmlText）先把整段 escapeHtmlText 再做占位符替换，最终字符串里唯一能活的标签只有本项目自己写死的那对 <span class="var-hl">，内容里的任何 < 都已是 &lt;。不变式由 utils/__tests__/vhtml-invariants.test.ts 钉住 -->
       <div class="tpl-body" v-html="highlightTemplateVars(tpl.content)"></div>
       <div class="tpl-foot">
-        <span class="tpl-card-updated">{{ tf('tpl_updated_ago', '更新于 {ago}', { ago: fmtTime(tpl.updated_at) }) }}</span>
+        <span class="tpl-card-updated">{{
+          tf('tpl_updated_ago', '更新于 {ago}', { ago: fmtTime(tpl.updated_at) })
+        }}</span>
         <span class="tpl-foot-acts">
           <button type="button" class="pl-btn pl-btn--sm pl-btn--acc" @click.stop="emit('insert', tpl)">
             <Zap :size="12" />{{ t('tpl_use_btn', '使用') }}

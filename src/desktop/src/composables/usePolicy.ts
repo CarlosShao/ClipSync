@@ -81,19 +81,15 @@ export function policyAllowsOverride(key: PolicyKey): boolean {
 // ── 三个真实消费点的边界值（模块级 computed，跨组件共享响应式）──
 
 /** PIN 最小位数（4-6，默认 4 = 原行为） */
-export const pinMinLength = computed(() =>
-  Math.min(6, Math.max(4, Math.round(policyNumber('pin_min_length', 4))))
-)
+export const pinMinLength = computed(() => Math.min(6, Math.max(4, Math.round(policyNumber('pin_min_length', 4)))))
 
 /** 同步间隔下限（分钟，0 = 不干预） */
 export const minSyncIntervalMinutes = computed(() =>
-  Math.max(0, Math.round(policyNumber('sync_interval_min_minutes', 0)))
+  Math.max(0, Math.round(policyNumber('sync_interval_min_minutes', 0))),
 )
 
 /** 本地历史上限（条，0 = 不干预 = 不设上限） */
-export const maxHistoryCeiling = computed(() =>
-  Math.max(0, Math.round(policyNumber('max_history_items', 0)))
-)
+export const maxHistoryCeiling = computed(() => Math.max(0, Math.round(policyNumber('max_history_items', 0))))
 
 /** Vue 组合式入口：多组件调用共享模块级单例状态 */
 export function usePolicy() {

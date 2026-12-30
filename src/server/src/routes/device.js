@@ -6,6 +6,8 @@ import pool from '../db/pool.js';
 import { broadcastToUser, sendNotification, forceDisconnectDevice } from '../ws/server.js';
 import { isValidUUID, isValidDeviceType, isValidPlatform, sanitizeString, validateDeviceName } from '../validation/validator.js';
 import { apiLimiter } from '../middleware/rateLimiter.js';
+import { ensureDeviceQuota, getPlanByName } from '../middleware/subscriptionCheck.js';
+import { isFlagEnabled } from '../utils/featureFlags.js';
 import { getRedisClient } from '../utils/redis-client.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { createSessionAndGenerateToken } from './auth.js';
@@ -53,8 +55,7 @@ pairingRouter.post('/pairing/init', apiLimiter, authenticateToken, async (req, r
 
 // 二维码扫码配对：兑换令牌（扫码设备调用，无需登录 → 等价于登录到令牌所属账号）
 // 这是「自动同步不可用时的手动兜底方案」：扫码即把本设备登录到对方账号，从而共享剪贴板
-pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {
-  try {
+pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {  try {
     const { token, deviceName, deviceType, platform, platformVersion, publicKey } = req.body;
     if (!token || typeof token !== 'string') {
       return res.status(400).json({ error: 'Pairing token is required' });
@@ -80,10 +81,10 @@ pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {
     // 一次性使用：立即删除
     await redis.del(`pairing:${token}`);
 
-    // 查询令牌所属用户
+    // 查询令牌所属用户（P1-3：补账号状态列——停用/候补账号不得经配对兑换登录）
     const userResult = await pool.query(
       `SELECT id, phone, email, nickname, avatar_url, tos_accepted_at, privacy_accepted_at,
-              marketing_consent, phone_encrypted, email_encrypted
+              marketing_consent, phone_encrypted, email_encrypted, is_active, registration_status
        FROM users WHERE id = $1`,
       [userId]
     );
@@ -91,6 +92,18 @@ pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {
       return res.status(404).json({ error: 'Account not found' });
     }
     const u = userResult.rows[0];
+    if (u.is_active === false) {
+      return res.status(403).json({
+        error: '账号已被管理员停用，如有疑问请联系客服',
+        deactivated: true,
+      });
+    }
+    if (u.registration_status === 'waitlist') {
+      return res.status(403).json({
+        error: '账号待管理员审核，通过后即可登录',
+        pendingReview: true,
+      });
+    }
 
     const phoneDecrypted = decryptField(u.phone_encrypted) || u.phone;
     const emailDecrypted = decryptField(u.email_encrypted) || u.email;
@@ -114,6 +127,40 @@ pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {
     const pk = parseOptionalPublicKey(publicKey);
     if (pk.error) {
       return res.status(400).json({ error: pk.error });
+    }
+
+    // P2-8（2026-10-25 审计）：配对兑换补设备数配额——与正常注册路径（POST /api/devices
+    // 挂 checkDeviceLimit）同一套判定（ensureDeviceQuota 唯一实现），堵住「免费用户经
+    // 扫码配对无限加设备」的旁路。plan 解析口径与 subscriptionCheck 相同：管理员无限、
+    // 有效订阅按套餐 max_devices，其余（free/读不到）走 ensureDeviceQuota 的无 plan 放行
+    // 口径（与中间件行为完全一致，不另造标准）。
+    const userStateResult = await pool.query(
+      'SELECT subscription_status, current_subscription_id, is_admin FROM users WHERE id = $1',
+      [userId]
+    );
+    const uState = userStateResult.rows[0];
+    let plan = null;
+    if (uState?.is_admin) {
+      plan = { isUnlimited: true };
+    } else if (uState?.current_subscription_id) {
+      const subResult = await pool.query(
+        `SELECT sp.name, sp.max_devices FROM user_subscriptions us
+           JOIN subscription_plans sp ON sp.plan_id = sp.id
+          WHERE us.id = $1 AND us.user_id = $2 AND us.status = 'active'
+            AND (us.current_period_end IS NULL OR us.current_period_end > NOW())`,
+        [uState.current_subscription_id, userId]
+      );
+      if (subResult.rows.length > 0) plan = { name: subResult.rows[0].name, maxDevices: subResult.rows[0].max_devices };
+    }
+    // 复审补充（2026-10-25）：enable_subscription 关闭期间，subscriptionCheck 中间件对
+    // 正常注册按 Free 配额执行——配对兑换同口径（否则开关关闭时旁路再次张开）
+    if (!(await isFlagEnabled('enable_subscription'))) {
+      const freePlan = await getPlanByName('Free');
+      plan = { name: freePlan.name, maxDevices: freePlan.maxDevices };
+    }
+    const quota = await ensureDeviceQuota(userId, plan);
+    if (!quota.ok) {
+      return res.status(quota.status).json(quota.body);
     }
 
     await pool.query(

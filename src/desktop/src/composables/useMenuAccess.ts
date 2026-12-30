@@ -101,7 +101,12 @@ export function resetOverrides(): void {
 /** 档位序：Free(0) < Pro(1) < Enterprise(2)。未知/空套餐按 0 处理（保守，与原 `plan !== 'Pro' && ...` 行为一致） */
 const PLAN_TIER_ORDER: Record<string, number> = { free: 0, pro: 1, enterprise: 2 }
 function planTierOf(name: string | undefined | null): number {
-  const v = PLAN_TIER_ORDER[String(name ?? '').trim().toLowerCase()]
+  const v =
+    PLAN_TIER_ORDER[
+      String(name ?? '')
+        .trim()
+        .toLowerCase()
+    ]
   return typeof v === 'number' ? v : 0
 }
 

@@ -226,10 +226,7 @@ async function testSearch() {
       baseUrl: searchBaseUrl.value.trim() || undefined,
     })
     if (res.ok && res.data?.ok) {
-      toast.show(
-        t('ai_search_test_ok', `搜索可用（${res.data.firstTitle || '已返回结果'}）`),
-        'success',
-      )
+      toast.show(t('ai_search_test_ok', `搜索可用（${res.data.firstTitle || '已返回结果'}）`), 'success')
     } else {
       toast.show(providerErrorText(res, t('ai_search_test_fail', '搜索测试失败')), 'error')
     }
@@ -658,9 +655,7 @@ async function refreshModels() {
       toast.show(reason, 'error')
       return
     }
-    const list = rawModels
-      .filter((m): m is string => typeof m === 'string' && m.trim() !== '')
-      .map((m) => m.trim())
+    const list = rawModels.filter((m): m is string => typeof m === 'string' && m.trim() !== '').map((m) => m.trim())
     // ② 上游**合法**返回 0 个模型：不是成功 —— 按 warning 提示（用户实测就是因为这里弹了 success
     //    才一直发现不了问题），服务端已按契约把库里的列表更新为合法空列表。
     if (res.data.upstreamEmpty === true || list.length === 0) {
@@ -845,7 +840,9 @@ async function save() {
      * 同理不再发 contextWindow（aiProviders.js:218-223：undefined 时用 cur.context_window）——
      * provider 级上下文窗口的 UI 入口已移除，但列与「模型级 → provider 级 → 预设 → 内置表」回退链保留。
      */
-    const res = isCreate ? await createProvider(payload as AiProviderInput) : await updateProvider(editingId.value as string, payload)
+    const res = isCreate
+      ? await createProvider(payload as AiProviderInput)
+      : await updateProvider(editingId.value as string, payload)
     if (res.ok) {
       toast.show(t('ai_saved'), 'success')
       // 通知 AI 侧边栏等其他消费方刷新 provider 列表
@@ -942,19 +939,21 @@ onMounted(() => {
           <div class="ai-prov-main">
             <div class="ai-prov-name">
               <span class="ai-prov-name-text">{{ p.name }}</span>
-              <span
-                v-if="p.is_default"
-                class="ai-badge ai-badge--default"
-                :title="t('ai_badge_default_h')"
-                >{{ t('ai_default') }}</span
-              >
+              <span v-if="p.is_default" class="ai-badge ai-badge--default" :title="t('ai_badge_default_h')">{{
+                t('ai_default')
+              }}</span>
               <span v-if="p.has_key" class="ai-badge ai-badge--key">{{ t('ai_key_set') }}</span>
               <span v-else class="ai-badge ai-badge--nokey">{{ t('ai_no_key') }}</span>
             </div>
             <div class="ai-prov-meta">
               {{ presetLabel(p.provider) }} ·
               <template v-if="Array.isArray(p.models) && p.models.length > 1">
-                {{ tf('ai_provider_models_count', `${p.models[0]} 等 ${p.models.length} 个模型`, { first: p.models[0], n: p.models.length }) }}
+                {{
+                  tf('ai_provider_models_count', `${p.models[0]} 等 ${p.models.length} 个模型`, {
+                    first: p.models[0],
+                    n: p.models.length,
+                  })
+                }}
                 <!-- 候选清单第一项**不是**主模型：把真正给 AI 小功能用的模型也说清楚 -->
                 <span class="ai-prov-primary" :title="t('ai_provider_primary_h')" data-action="card-primary-model">
                   · {{ tf('ai_provider_primary_short', '小功能用：{model}', { model: p.model }) }}
@@ -998,7 +997,12 @@ onMounted(() => {
               <Trash2 :size="16" />
             </button>
             <template v-else>
-              <button type="button" class="ai-card-btn ai-card-btn--confirm" :title="t('ai_confirm_delete')" @click="remove(p.id)">
+              <button
+                type="button"
+                class="ai-card-btn ai-card-btn--confirm"
+                :title="t('ai_confirm_delete')"
+                @click="remove(p.id)"
+              >
                 <Check :size="16" />
               </button>
               <button type="button" class="ai-card-btn" :title="t('cancel_btn')" @click="confirmingDeleteId = null">
@@ -1044,11 +1048,14 @@ onMounted(() => {
         <!-- 自定义供应商：多协议格式（OpenAI 兼容 / Anthropic 兼容 / OpenAI Responses） -->
         <div v-if="isCustom" class="ai-field">
           <label class="ai-label">{{ t('ai_custom_format_label') }}</label>
-          <CustomSelect :model-value="formApiFormat" @update:model-value="(v: string) => (formApiFormat = v as AiApiFormat)">
+          <CustomSelect
+            :model-value="formApiFormat"
+            @update:model-value="(v: string) => (formApiFormat = v as AiApiFormat)"
+          >
             {{ t(`ai_custom_format_${formApiFormat}`) }}
             <template #options>
               <CustomSelectOption
-                v-for="fmt in (['openai', 'anthropic', 'responses'] as AiApiFormat[])"
+                v-for="fmt in ['openai', 'anthropic', 'responses'] as AiApiFormat[]"
                 :key="fmt"
                 :value="fmt"
                 :selected="formApiFormat === fmt"
@@ -1164,7 +1171,9 @@ onMounted(() => {
               </button>
             </div>
             <div class="ai-draft-models-hint">
-              {{ t('ai_draft_models_hint', '点一下选中 / 取消；保存后即可逐个配置这些模型的上下文、多模态与推理协议。') }}
+              {{
+                t('ai_draft_models_hint', '点一下选中 / 取消；保存后即可逐个配置这些模型的上下文、多模态与推理协议。')
+              }}
             </div>
           </div>
 
@@ -1224,7 +1233,12 @@ onMounted(() => {
 
             <div class="ai-draft-cfg">
               <span class="ai-draft-cfg-text">
-                {{ t('ai_model_cfg_need_save', '勾选候选模型即可在下方卡片里直接配置；改动会在点「保存」时一次性写入（只提交你改过的字段）。') }}
+                {{
+                  t(
+                    'ai_model_cfg_need_save',
+                    '勾选候选模型即可在下方卡片里直接配置；改动会在点「保存」时一次性写入（只提交你改过的字段）。',
+                  )
+                }}
               </span>
               <Button
                 size="sm"
@@ -1250,7 +1264,9 @@ onMounted(() => {
         <div v-if="formError" class="ai-error">{{ formError }}</div>
 
         <div class="ai-form-actions">
-          <Button class="min-w-[100px]" :disabled="saving" @click="save">{{ saving ? t('ai_saving') : t('ai_save') }}</Button>
+          <Button class="min-w-[100px]" :disabled="saving" @click="save">{{
+            saving ? t('ai_saving') : t('ai_save')
+          }}</Button>
           <Button variant="outline" class="min-w-[100px]" @click="resetForm()">{{ t('cancel_btn') }}</Button>
         </div>
       </div>
@@ -1274,21 +1290,36 @@ onMounted(() => {
           <div class="ai-pref-control">
             <CustomSelect
               :model-value="prefMode"
-              @update:model-value="(v: string) => { prefMode = v as 'ask' | 'agent'; savePrefs({ defaultMode: prefMode }) }"
+              @update:model-value="
+                (v: string) => {
+                  prefMode = v as 'ask' | 'agent'
+                  savePrefs({ defaultMode: prefMode })
+                }
+              "
             >
               {{ prefMode === 'agent' ? t('ai_mode_agent') : t('ai_mode_ask') }}
               <template #options>
                 <CustomSelectOption
                   value="ask"
                   :selected="prefMode === 'ask'"
-                  @select="(v: string) => { prefMode = v as 'ask' | 'agent'; savePrefs({ defaultMode: prefMode }) }"
+                  @select="
+                    (v: string) => {
+                      prefMode = v as 'ask' | 'agent'
+                      savePrefs({ defaultMode: prefMode })
+                    }
+                  "
                 >
                   {{ t('ai_mode_ask') }}
                 </CustomSelectOption>
                 <CustomSelectOption
                   value="agent"
                   :selected="prefMode === 'agent'"
-                  @select="(v: string) => { prefMode = v as 'ask' | 'agent'; savePrefs({ defaultMode: prefMode }) }"
+                  @select="
+                    (v: string) => {
+                      prefMode = v as 'ask' | 'agent'
+                      savePrefs({ defaultMode: prefMode })
+                    }
+                  "
                 >
                   {{ t('ai_mode_agent') }}
                 </CustomSelectOption>
@@ -1301,11 +1332,18 @@ onMounted(() => {
         <div class="ai-pref-row">
           <div class="ai-pref-text">
             <div class="ai-pref-name">{{ t('ai_thinking') }}</div>
-            <div class="ai-pref-hint">{{ t('ai_prefs_thinking_h', '开启后模型会先思考再回答，复杂任务效果更好。') }}</div>
+            <div class="ai-pref-hint">
+              {{ t('ai_prefs_thinking_h', '开启后模型会先思考再回答，复杂任务效果更好。') }}
+            </div>
           </div>
           <Switch
             :model-value="prefThinking"
-            @update:model-value="(v: boolean) => { prefThinking = v; savePrefs({ thinkingEnabled: v }) }"
+            @update:model-value="
+              (v: boolean) => {
+                prefThinking = v
+                savePrefs({ thinkingEnabled: v })
+              }
+            "
           />
         </div>
         <div v-if="prefThinking" class="ai-pref-row ai-pref-row--sub">
@@ -1315,7 +1353,12 @@ onMounted(() => {
           <div class="ai-pref-control">
             <CustomSelect
               :model-value="prefThinkingStrength"
-              @update:model-value="(v: string) => { prefThinkingStrength = v as ThinkingStrength; savePrefs({ thinkingStrength: prefThinkingStrength }) }"
+              @update:model-value="
+                (v: string) => {
+                  prefThinkingStrength = v as ThinkingStrength
+                  savePrefs({ thinkingStrength: prefThinkingStrength })
+                }
+              "
             >
               {{ t(`ai_thinking_strength_${prefThinkingStrength}`, THINKING_STRENGTH_LABELS[prefThinkingStrength]) }}
               <template #options>
@@ -1324,7 +1367,12 @@ onMounted(() => {
                   :key="s"
                   :value="s"
                   :selected="prefThinkingStrength === s"
-                  @select="(v: string) => { prefThinkingStrength = v as ThinkingStrength; savePrefs({ thinkingStrength: prefThinkingStrength }) }"
+                  @select="
+                    (v: string) => {
+                      prefThinkingStrength = v as ThinkingStrength
+                      savePrefs({ thinkingStrength: prefThinkingStrength })
+                    }
+                  "
                 >
                   {{ t(`ai_thinking_strength_${s}`, THINKING_STRENGTH_LABELS[s]) }}
                 </CustomSelectOption>
@@ -1341,7 +1389,12 @@ onMounted(() => {
           </div>
           <Switch
             :model-value="prefMemory"
-            @update:model-value="(v: boolean) => { prefMemory = v; savePrefs({ memoryEnabled: v }) }"
+            @update:model-value="
+              (v: boolean) => {
+                prefMemory = v
+                savePrefs({ memoryEnabled: v })
+              }
+            "
           />
         </div>
 
@@ -1350,7 +1403,12 @@ onMounted(() => {
           <div class="ai-pref-text">
             <div class="ai-pref-name">{{ t('ai_auto_summary_title', '复制后自动 AI 摘要') }}</div>
             <div class="ai-pref-hint">
-              {{ t('ai_auto_summary_hint', '开启后每次复制文本会自动调用大模型生成摘要并弹出浮窗；相同内容 10 分钟内只调用一次。关闭时不产生任何模型调用。') }}
+              {{
+                t(
+                  'ai_auto_summary_hint',
+                  '开启后每次复制文本会自动调用大模型生成摘要并弹出浮窗；相同内容 10 分钟内只调用一次。关闭时不产生任何模型调用。',
+                )
+              }}
             </div>
           </div>
           <Switch :model-value="autoSummaryOnCopy" @update:model-value="setAutoSummaryOnCopy" />
@@ -1364,7 +1422,12 @@ onMounted(() => {
         <div class="ai-section-head-text">
           <div class="ai-section-title">{{ t('ai_search_title', '联网搜索') }}</div>
           <div class="ai-section-hint">
-            {{ t('ai_search_hint', 'Agent 需要最新知识时调用的搜索源。未配置则走管理台全局，仍未配则用 AnySearch 匿名额度。') }}
+            {{
+              t(
+                'ai_search_hint',
+                'Agent 需要最新知识时调用的搜索源。未配置则走管理台全局，仍未配则用 AnySearch 匿名额度。',
+              )
+            }}
           </div>
         </div>
       </div>
@@ -1439,7 +1502,14 @@ onMounted(() => {
         <div v-if="searchProvider === 'searxng'" class="ai-pref-row">
           <div class="ai-pref-text">
             <div class="ai-pref-name">{{ t('ai_search_base_url', '自建地址') }}</div>
-            <div class="ai-pref-hint">{{ t('ai_search_base_url_h', '自建 SearXNG 地址，如 https://search.example.com 或本机 http://127.0.0.1:8080（本机/内网已放行；云元数据等地址仍会被拒绝）。') }}</div>
+            <div class="ai-pref-hint">
+              {{
+                t(
+                  'ai_search_base_url_h',
+                  '自建 SearXNG 地址，如 https://search.example.com 或本机 http://127.0.0.1:8080（本机/内网已放行；云元数据等地址仍会被拒绝）。',
+                )
+              }}
+            </div>
           </div>
           <div class="ai-pref-control ai-pref-control--wide">
             <Input
@@ -1469,7 +1539,12 @@ onMounted(() => {
         <div class="ai-section-head-text">
           <div class="ai-section-title">{{ t('ai_system_prompt', '全局系统提示词') }}</div>
           <div class="ai-section-hint">
-            {{ t('ai_system_prompt_h', '可选。配置后注入到每次 AI 对话的角色/产品知识之后，用于定义全局行为偏好、语气或人设。留空则不注入。') }}
+            {{
+              t(
+                'ai_system_prompt_h',
+                '可选。配置后注入到每次 AI 对话的角色/产品知识之后，用于定义全局行为偏好、语气或人设。留空则不注入。',
+              )
+            }}
           </div>
         </div>
       </div>
@@ -1478,7 +1553,12 @@ onMounted(() => {
           v-model="customPrompt"
           class="ai-prompt-ta"
           rows="6"
-          :placeholder="t('ai_system_prompt_ph', '例如：你叫 Clip，是用户的跨设备剪贴板助手；回答保持简洁友好，重要结论用中文输出。')"
+          :placeholder="
+            t(
+              'ai_system_prompt_ph',
+              '例如：你叫 Clip，是用户的跨设备剪贴板助手；回答保持简洁友好，重要结论用中文输出。',
+            )
+          "
         />
         <div class="ai-prompt-foot">
           <span class="ai-prompt-count">{{ customPrompt.length }} {{ t('ai_prompt_chars', '字符') }}</span>
@@ -1685,7 +1765,9 @@ onMounted(() => {
   animation: ai-card-testing 0.9s linear infinite;
 }
 @keyframes ai-card-testing {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 .ai-badge {
   display: inline-block;

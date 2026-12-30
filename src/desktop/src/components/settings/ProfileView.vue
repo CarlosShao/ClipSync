@@ -161,86 +161,86 @@ async function handleAvatarUpload(e: Event) {
     />
     <div class="pf-grid">
       <FxSpotlightCard v-fx-reveal class="profile-card" :spotlight-color="STAT_SPOT">
-      <!-- Avatar section — shadcn Avatar -->
-      <div class="avatar-wrap" :title="t('avatar_change') || '点击更换头像'" @click="triggerAvatarUpload">
-        <Avatar class="avatar-shadcn">
-          <AvatarImageComp v-if="avatarUrl" :src="avatarUrl" alt="Avatar" />
-          <AvatarFallbackComp>{{ configStore.user.name?.slice(0, 2) || 'CS' }}</AvatarFallbackComp>
-        </Avatar>
-        <div class="avatar-overlay">
-          <Camera :size="16" />
-        </div>
-        <input ref="avatarInputRef" type="file" accept="image/*" style="display: none" @change="handleAvatarUpload" />
-      </div>
-
-      <div class="profile-details">
-        <!-- Display Name / Username -->
-        <div class="sg-row">
-          <Label class="sg-label">{{ t('pf_name') }}</Label>
-          <div v-if="!editingName" class="sg-control sg-control--clickable" @click="startEditName">
-            {{ configStore.user.name || t('pf_noset') }}
-            <Pencil :size="12" style="margin-left: 4px; opacity: 0.5" />
+        <!-- Avatar section — shadcn Avatar -->
+        <div class="avatar-wrap" :title="t('avatar_change') || '点击更换头像'" @click="triggerAvatarUpload">
+          <Avatar class="avatar-shadcn">
+            <AvatarImageComp v-if="avatarUrl" :src="avatarUrl" alt="Avatar" />
+            <AvatarFallbackComp>{{ configStore.user.name?.slice(0, 2) || 'CS' }}</AvatarFallbackComp>
+          </Avatar>
+          <div class="avatar-overlay">
+            <Camera :size="16" />
           </div>
-          <div v-else class="sg-edit-group">
-            <Input
-              v-model="nameInput"
-              :placeholder="t('pf_name')"
-              maxlength="30"
-              class="sg-input-shadcn"
-              @keyup.enter="saveDisplayName"
-            />
-            <Button variant="outline" size="sm" class="sg-save-btn" @click="saveDisplayName">{{
-              t('save_btn')
-            }}</Button>
-            <Button variant="ghost" size="sm" class="sg-cancel-btn" @click="cancelEdit">{{ t('cancel_btn') }}</Button>
-          </div>
+          <input ref="avatarInputRef" type="file" accept="image/*" style="display: none" @change="handleAvatarUpload" />
         </div>
 
-        <!-- Phone (read-only, from login) -->
-        <div class="sg-row">
-          <Label class="sg-label">{{ t('pf_phone') }}</Label>
-          <div class="sg-control">{{ configStore.user.phone || t('pf_noset') }}</div>
-        </div>
-
-        <!-- Email -->
-        <div class="sg-row">
-          <Label class="sg-label">EMAIL</Label>
-          <div v-if="!editingEmail" class="sg-control sg-control--clickable" @click="startEditEmail">
-            {{ configStore.user.email || t('pf_noset') }}
-            <Pencil :size="12" style="margin-left: 4px; opacity: 0.5" />
+        <div class="profile-details">
+          <!-- Display Name / Username -->
+          <div class="sg-row">
+            <Label class="sg-label">{{ t('pf_name') }}</Label>
+            <div v-if="!editingName" class="sg-control sg-control--clickable" @click="startEditName">
+              {{ configStore.user.name || t('pf_noset') }}
+              <Pencil :size="12" style="margin-left: 4px; opacity: 0.5" />
+            </div>
+            <div v-else class="sg-edit-group">
+              <Input
+                v-model="nameInput"
+                :placeholder="t('pf_name')"
+                maxlength="30"
+                class="sg-input-shadcn"
+                @keyup.enter="saveDisplayName"
+              />
+              <Button variant="outline" size="sm" class="sg-save-btn" @click="saveDisplayName">{{
+                t('save_btn')
+              }}</Button>
+              <Button variant="ghost" size="sm" class="sg-cancel-btn" @click="cancelEdit">{{ t('cancel_btn') }}</Button>
+            </div>
           </div>
-          <div v-else class="sg-edit-group">
-            <Input
-              v-model="emailInput"
-              type="email"
-              placeholder="email@example.com"
-              maxlength="100"
-              class="sg-input-shadcn"
-              @keyup.enter="saveEmail"
-            />
-            <Button variant="outline" size="sm" class="sg-save-btn" @click="saveEmail">{{ t('save_btn') }}</Button>
-            <Button variant="ghost" size="sm" class="sg-cancel-btn" @click="cancelEditEmail">{{
-              t('cancel_btn')
-            }}</Button>
+
+          <!-- Phone (read-only, from login) -->
+          <div class="sg-row">
+            <Label class="sg-label">{{ t('pf_phone') }}</Label>
+            <div class="sg-control">{{ configStore.user.phone || t('pf_noset') }}</div>
+          </div>
+
+          <!-- Email -->
+          <div class="sg-row">
+            <Label class="sg-label">EMAIL</Label>
+            <div v-if="!editingEmail" class="sg-control sg-control--clickable" @click="startEditEmail">
+              {{ configStore.user.email || t('pf_noset') }}
+              <Pencil :size="12" style="margin-left: 4px; opacity: 0.5" />
+            </div>
+            <div v-else class="sg-edit-group">
+              <Input
+                v-model="emailInput"
+                type="email"
+                placeholder="email@example.com"
+                maxlength="100"
+                class="sg-input-shadcn"
+                @keyup.enter="saveEmail"
+              />
+              <Button variant="outline" size="sm" class="sg-save-btn" @click="saveEmail">{{ t('save_btn') }}</Button>
+              <Button variant="ghost" size="sm" class="sg-cancel-btn" @click="cancelEditEmail">{{
+                t('cancel_btn')
+              }}</Button>
+            </div>
+          </div>
+
+          <!-- Plan（与左下角角色一致：超级管理员显示超管而非底层套餐） -->
+          <div class="sg-row">
+            <Label class="sg-label">{{ t('pf_plan') }}</Label>
+            <div class="sg-control">
+              {{ isSuperAdmin ? t('role_super_admin') : t('role_' + (configStore.user.plan || 'Free').toLowerCase()) }}
+            </div>
           </div>
         </div>
+      </FxSpotlightCard>
 
-        <!-- Plan（与左下角角色一致：超级管理员显示超管而非底层套餐） -->
-        <div class="sg-row">
-          <Label class="sg-label">{{ t('pf_plan') }}</Label>
-          <div class="sg-control">
-            {{ isSuperAdmin ? t('role_super_admin') : t('role_' + (configStore.user.plan || 'Free').toLowerCase()) }}
-          </div>
-        </div>
-      </div>
-    </FxSpotlightCard>
-
-    <!-- 套餐管理（升级/申请退款）：订阅页砍掉后，个人资料页是套餐管理唯一场所 -->
+      <!-- 套餐管理（升级/申请退款）：订阅页砍掉后，个人资料页是套餐管理唯一场所 -->
       <PlanManagementCard v-if="showPlanCard" v-fx-reveal @open-modal="(type) => emit('open-modal', type)" />
     </div>
 
     <!-- Password change hint -->
-    <div class="profile-hint" v-fx-reveal>
+    <div v-fx-reveal class="profile-hint">
       <Lock :size="14" style="flex-shrink: 0" />
       <span>{{ t('pwd_change_hint') || '修改密码请前往 设置 → 隐私和安全 → 修改密码' }}</span>
     </div>

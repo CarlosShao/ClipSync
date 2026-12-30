@@ -262,18 +262,20 @@ router.put('/collections/:id/move', apiLimiter, async (req, res) => {
     const newPathNlevel = newNlevel.rows[0].n;
 
     // 更新被移动节点自身的路径
+    // （P3，2026-10-25 审计：补 user_id 条件——纵深防御；ltree 叶子是全局唯一 uuid，
+    //  实际不可能跨用户命中，但路径 UPDATE 的 where 越窄越好）
     await pool.query(
-      'UPDATE favorite_collections SET path = $1, updated_at = NOW() WHERE id = $2',
-      [newPath, id]
+      'UPDATE favorite_collections SET path = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
+      [newPath, id, req.userId]
     );
 
-    // 更新所有后代的路径：将 srcPath 前缀替换为 newPath
+    // 更新所有后代的路径：将 srcPath 前缀替换为 newPath（P3：同上补 user_id 条件）
     if (srcNlevel > 0) {
       await pool.query(
         `UPDATE favorite_collections
          SET path = $1 || subpath(path, $2)
-         WHERE path <@ $3 AND id != $4`,
-        [newPath, srcNlevel, srcPath, id]
+         WHERE path <@ $3 AND id != $4 AND user_id = $5`,
+        [newPath, srcNlevel, srcPath, id, req.userId]
       );
     }
 

@@ -72,35 +72,4 @@ router.delete('/sessions/:sessionId', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to terminate session' });
   }
 });
-
-// 登出
-router.post('/logout', authenticateToken, async (req, res) => {
-  try {
-    const userId = req.user.userId;
-    const sessionId = req.user.sessionId;
-
-    // 标记会话为非活跃
-    await pool.query(
-      'UPDATE user_sessions SET is_active = FALSE WHERE id = $1 AND user_id = $2',
-      [sessionId, userId]
-    );
-
-    // 将 token 加入 Redis 黑名单
-    // 修复：此前写入 `blacklist:{sessionId}`，而 isJtiBlacklisted 读取 `bl:{jti}`，键不一致导致黑名单从未生效；
-    // 统一改用 blacklistJti 封装（key: bl:{jti}，TTL = access token 剩余有效期）
-    try {
-      const decoded = jwt.decode(req.headers.authorization?.split(' ')[1] || '') || {};
-      const remaining = decoded?.exp ? decoded.exp - Math.floor(Date.now() / 1000) : 86400;
-      await blacklistJti(sessionId, remaining > 0 ? remaining : 3600);
-    } catch (redisErr) {
-      logger.warn('Redis blacklist failed:', { error: redisErr.message });
-    }
-
-    res.json({ message: 'Logged out successfully' });
-  } catch (err) {
-    logger.error('Logout error:', { error: err.message });
-    res.status(500).json({ error: 'Failed to logout' });
-  }
-});
-
 export default router;

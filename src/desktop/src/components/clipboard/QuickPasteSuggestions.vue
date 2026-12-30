@@ -27,7 +27,7 @@ function truncate(s: string, max: number) {
 </script>
 
 <template>
-  <div class="qp-sug" v-if="suggestions.length > 0">
+  <div v-if="suggestions.length > 0" class="qp-sug">
     <span class="qp-sug-label">{{ t('smart_suggest') }}</span>
     <button
       v-for="s in suggestions"

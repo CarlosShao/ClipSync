@@ -20,7 +20,7 @@ services:
       - '--web.console.libraries=/etc/prometheus/console_libraries'
       - '--web.console.templates=/etc/prometheus/consoles'
       - '--web.enable-lifecycle'
-      - '--web.enable-admin-api'
+      # （复审：admin-api 可远程删 TSDB 数据，无使用场景，已移除）
       - '--storage.tsdb.retention.time=30d'
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -55,17 +55,21 @@ services:
   # 飞书告警转发服务：把 Alertmanager 的 webhook 报文转换为飞书机器人格式
   # 需在飞书群 -> 设置 -> 群机器人 -> 添加自定义机器人，获取 Webhook URL。
   # 若机器人开启了"签名校验"，把密钥填到 FEISHU_SECRET。
+  # P3（2026-10-25 审计）：
+  #   1) FEISHU_SECRET 原写死空串——机器人一旦开启签名校验，告警将静默发送失败；改 .env 注入。
+  #   2) 移除 8060 端口对宿主的发布——转发服务只需被 compose 内网的 alertmanager 访问，
+  #      对外发布等于允许局域网任何人借它向群里发消息（expose 仅内网可达）。
   feishu-webhook:
     image: lxt507/alertmanager-webhook-feishu:latest
     container_name: clipsync-feishu-webhook
     restart: unless-stopped
-    ports:
-      - "8060:8060"
+    expose:
+      - "8060"
     environment:
       # 从 .env 读 FEISHU_WEBHOOK_URL（与 Grafana 密码同款注入方式）；留空则该容器空转不发
       FEISHU_WEBHOOK_URL: ${FEISHU_WEBHOOK_URL:-}
       # 机器人开启签名校验时填写密钥；未开启则留空
-      FEISHU_SECRET: ""
+      FEISHU_SECRET: ${FEISHU_SECRET:-}
     networks:
       - clipsync-monitoring-net
     labels:
@@ -97,7 +101,9 @@ services:
       # 原为硬编码 clipsync2024（脏状态第 4 条）。改用 .env 注入且强制必填：
       # 未设置时 docker compose 直接报错退出，避免线上监控后台用公开默认密码裸奔。
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?请在 .env 中设置 GRAFANA_ADMIN_PASSWORD（禁止使用默认密码）}
-      - GF_SERVER_ROOT_URL=http://localhost:3001
+      # P3（2026-10-25 审计）：原写 localhost:3001（撞 dev API 端口）；Grafana 实际
+      # 映射在宿主 3002，此处影响其生成的分享链接/跳转地址
+      - GF_SERVER_ROOT_URL=http://localhost:3002
       - GF_INSTALL_PLUGINS=grafana-piechart-panel
     volumes:
       - grafana_data:/var/lib/grafana

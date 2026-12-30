@@ -33,11 +33,23 @@ const {
 <template>
   <div class="image-preview">
     <div class="image-zoom-toolbar">
-      <Button variant="ghost" size="icon-sm" :disabled="imgZoom <= IMG_ZOOM_MIN" :title="tf('img_zoom_out', '缩小')" @click="zoomOut">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        :disabled="imgZoom <= IMG_ZOOM_MIN"
+        :title="tf('img_zoom_out', '缩小')"
+        @click="zoomOut"
+      >
         <ZoomOut :size="15" />
       </Button>
       <span class="image-zoom-label">{{ Math.round(imgZoom * 100) }}%</span>
-      <Button variant="ghost" size="icon-sm" :disabled="imgZoom >= IMG_ZOOM_MAX" :title="tf('img_zoom_in', '放大')" @click="zoomIn">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        :disabled="imgZoom >= IMG_ZOOM_MAX"
+        :title="tf('img_zoom_in', '放大')"
+        @click="zoomIn"
+      >
         <ZoomIn :size="15" />
       </Button>
       <span class="image-sep" />
@@ -54,7 +66,8 @@ const {
         class="ml-1"
         :title="tf('img_reset', '重置')"
         @click="resetImgZoom"
-      >1:1</Button>
+        >1:1</Button
+      >
     </div>
     <div
       class="image-zoom-area"

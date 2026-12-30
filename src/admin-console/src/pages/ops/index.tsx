@@ -749,7 +749,7 @@ export default function OpsPage() {
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
-                  (sentryIssuesQuery.error as Error)?.message ||
+                  (sentryIssuesQuery.error instanceof Error && sentryIssuesQuery.error.message) ||
                   '读取失败：请检查 系统设置 → 错误追踪 的 Sentry DSN 与 API Token'
                 }
               />

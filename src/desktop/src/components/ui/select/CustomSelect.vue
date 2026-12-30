@@ -48,7 +48,8 @@ async function toggle() {
     dropUp.value = below < need && above > below
     const clip = findClipAncestor(anchor)
     const limit = clip ? clip.getBoundingClientRect().right - 8 : window.innerWidth - 8
-    dropRight.value = rect.left + menuWidth > limit && rect.right - menuWidth >= (clip ? clip.getBoundingClientRect().left + 8 : 8)
+    dropRight.value =
+      rect.left + menuWidth > limit && rect.right - menuWidth >= (clip ? clip.getBoundingClientRect().left + 8 : 8)
     // 弹层被右缘裁剪时（右对齐仍放不下）：收窄菜单到裁剪容器内，避免选项被截断。
     // 典型场景：设置页右侧窄列里的长文本下拉（搜索源选项名较长）。
     if (dropRight.value) {

@@ -26,20 +26,29 @@ function listListeningPids() {
         }
       }
       return [...pids]
-    } catch { return [] }
+    } catch {
+      return []
+    }
   }
   // macOS/Linux: lsof -iTCP:1420
   try {
     const out = execSync(`lsof -ti tcp:${PORT} 2>/dev/null`, { encoding: 'utf8' })
-    return out.split(/\s+/).map(Number).filter((n) => Number.isInteger(n) && n > 0)
-  } catch { return [] }
+    return out
+      .split(/\s+/)
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0)
+  } catch {
+    return []
+  }
 }
 
 function killPid(pid) {
   try {
     if (isWin) execSync(`taskkill /F /PID ${pid}`, { stdio: 'ignore' })
     else execSync(`kill -9 ${pid}`, { stdio: 'ignore' })
-  } catch { /* 已退出或权限不足，忽略 */ }
+  } catch {
+    /* 已退出或权限不足，忽略 */
+  }
 }
 
 function main() {
@@ -65,8 +74,7 @@ function main() {
 }
 
 // 直接运行本脚本时清理端口（import 时作为模块导出不执行）
-const isDirectRun =
-  process.argv[1] && process.argv[1].replaceAll('\\', '/').endsWith('scripts/dev-clean-port.mjs')
+const isDirectRun = process.argv[1] && process.argv[1].replaceAll('\\', '/').endsWith('scripts/dev-clean-port.mjs')
 if (isDirectRun) main()
 
 export { listListeningPids, killPid }

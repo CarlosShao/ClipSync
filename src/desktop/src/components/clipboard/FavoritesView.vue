@@ -7,11 +7,59 @@ import { useSonner } from '@/composables/useSonner'
 import { useConfigStore } from '@/stores/configStore'
 import { useDevice } from '@/composables/useDevice'
 import { usePrivacy } from '@/composables/usePrivacy'
-import { Star, Search, Copy, Image as ImageIcon, LayoutGrid, List, ExternalLink, FileText, Folder, FolderPlus, FolderInput, Plus, X, Check, ArrowUpDown, ArrowDownWideNarrow, ArrowUpWideNarrow, CircleCheck, Tag, ClipboardList, ChevronRight, Lock, Bookmark, Archive, Trash2, Palette, Edit, AlertTriangle, RefreshCw, Code2, Sparkles, Eye, Pencil, History } from 'lucide-vue-next'
+import {
+  Star,
+  Search,
+  Copy,
+  Image as ImageIcon,
+  LayoutGrid,
+  List,
+  ExternalLink,
+  FileText,
+  Folder,
+  FolderPlus,
+  FolderInput,
+  Plus,
+  X,
+  Check,
+  ArrowUpDown,
+  ArrowDownWideNarrow,
+  ArrowUpWideNarrow,
+  CircleCheck,
+  Tag,
+  ClipboardList,
+  ChevronRight,
+  Lock,
+  Bookmark,
+  Archive,
+  Trash2,
+  Palette,
+  Edit,
+  AlertTriangle,
+  RefreshCw,
+  Code2,
+  Sparkles,
+  Eye,
+  Pencil,
+  History,
+} from 'lucide-vue-next'
 import Button from '@/components/ui/button/Button.vue'
 import Badge from '@/components/ui/badge/Badge.vue'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { createFavoriteCollection, updateFavoriteCollection, deleteFavoriteCollection, addCollectionItem, removeCollectionItem, setItemTags, getAllFavoriteTags, deleteTag, createTag, updateTag, getCollectionItems, type FavoriteTag } from '@/api/client'
+import {
+  createFavoriteCollection,
+  updateFavoriteCollection,
+  deleteFavoriteCollection,
+  addCollectionItem,
+  removeCollectionItem,
+  setItemTags,
+  getAllFavoriteTags,
+  deleteTag,
+  createTag,
+  updateTag,
+  getCollectionItems,
+  type FavoriteTag,
+} from '@/api/client'
 import { useCollections, type CollectionNode } from '@/composables/useCollections'
 import { useItemPassword } from '@/composables/useItemPassword'
 import ProtectionDialog from '@/components/clipboard/ProtectionDialog.vue'
@@ -95,12 +143,20 @@ const collections = useCollections()
 
 // 原型：新建/重命名收藏夹弹窗（名称 + 自定义图标；不选图标 = 默认文件夹）
 const ICON_CHOICES = ['folder', 'star', 'code', 'globe', 'zap', 'palette']
-const colModal = ref<{ mode: 'create' | 'rename'; id?: string; parentId?: string; name: string; icon: string } | null>(null)
+const colModal = ref<{ mode: 'create' | 'rename'; id?: string; parentId?: string; name: string; icon: string } | null>(
+  null,
+)
 function openColModal(
   mode: 'create' | 'rename',
   opts?: { id?: string; parentId?: string; name?: string; icon?: string },
 ) {
-  colModal.value = { mode, id: opts?.id, parentId: opts?.parentId, name: opts?.name || '', icon: opts?.icon || 'folder' }
+  colModal.value = {
+    mode,
+    id: opts?.id,
+    parentId: opts?.parentId,
+    name: opts?.name || '',
+    icon: opts?.icon || 'folder',
+  }
 }
 async function saveColModal() {
   const m = colModal.value
@@ -600,8 +656,20 @@ function getTypeLabel(type: string): string {
   return m[type] || type.toUpperCase()
 }
 /* 原型 favorites.html：列表行复用剪贴板 .clip-item 语言（type-tile + clip-body + clip-acts） */
-const FAV_TILE: Record<string, string> = { text: 't-text', code: 't-code', link: 't-link', image: 't-image', file: 't-file' }
-const FAV_BADGE: Record<string, string> = { text: 'b-text', code: 'b-code', link: 'b-link', image: 'b-image', file: 'b-file' }
+const FAV_TILE: Record<string, string> = {
+  text: 't-text',
+  code: 't-code',
+  link: 't-link',
+  image: 't-image',
+  file: 't-file',
+}
+const FAV_BADGE: Record<string, string> = {
+  text: 'b-text',
+  code: 'b-code',
+  link: 'b-link',
+  image: 'b-image',
+  file: 'b-file',
+}
 function favTileClass(item: ClipItem): string {
   if (item.type === 'text') {
     const ct = detectContentType(item.content)
@@ -726,7 +794,6 @@ const favWhere = computed(() => {
   if (searchInput.value.trim()) parts.push(t('fav_where_search', { q: searchInput.value.trim() }))
   return parts.join(' · ')
 })
-
 
 // 与 useClipItemDisplay.isItemVisible 保持一致的可见性判断（含隐私模式自动识别的敏感数据）。
 // 修复：自动识别为敏感的条目此前既未在列表 mask（泄露明文），复制时却要求 PIN 解锁，逻辑矛盾。
@@ -946,14 +1013,16 @@ async function handleDeleteCollection(id: string) {
   if (childCount > 0) {
     const translated = t('confirm_delete_collection_with_children', { name, children: childCount, items: itemCount })
     // i18n t() 在 key 找不到时返回字面 key 字符串，所以检查是否等于 key 本身
-    msg = translated && translated !== 'confirm_delete_collection_with_children'
-      ? translated
-      : `确认删除收藏夹「${name}」及其下 ${childCount} 个子收藏夹（共 ${itemCount} 项）？`
+    msg =
+      translated && translated !== 'confirm_delete_collection_with_children'
+        ? translated
+        : `确认删除收藏夹「${name}」及其下 ${childCount} 个子收藏夹（共 ${itemCount} 项）？`
   } else {
     const translated = t('confirm_delete_collection', { name, items: itemCount })
-    msg = translated && translated !== 'confirm_delete_collection'
-      ? translated
-      : `确认删除收藏夹「${name}」（共 ${itemCount} 项）？`
+    msg =
+      translated && translated !== 'confirm_delete_collection'
+        ? translated
+        : `确认删除收藏夹「${name}」（共 ${itemCount} 项）？`
   }
   pendingDeleteCollectionId.value = id
   pendingDeleteCollectionMessage.value = msg
@@ -1255,7 +1324,9 @@ function buildFavoriteDigest(): string {
         // 上下文标签按界面语言取（否则英文界面下『（图片）』会把模型输出带回中文）
         item.type === 'image'
           ? inlineContextLabel('image')
-          : String(item.content || '').replace(/\s+/g, ' ').trim()
+          : String(item.content || '')
+              .replace(/\s+/g, ' ')
+              .trim()
       return `#${i} [${item.type}] id=${item.id} ${body.slice(0, 80)}`
     })
     .join('\n')
@@ -1350,236 +1421,240 @@ function cancelEditTags() {
 }
 </script>
 
-<style src="./favorites-view.css" scoped></style>
-
-<style scoped>
-/* 收藏分页加载区（B10）：样式独立成块，不侵入共有的 favorites-view.css */
-.fav-load-more {
-  display: flex;
-  justify-content: center;
-  padding: 16px 0 24px;
-}
-/* A2：页内内联 AI 结果区（总结卡 / 整理流程卡）纵向排布 */
-.fav-ai-zone {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 10px 0 2px;
-}
-</style>
-
 <template>
   <div class="fav-page">
     <!-- Left: Collection tree panel -->
-      <div class="fav-page-wrap">
-    <!-- v2 原型页头：标题 + 副题 + AI 整理收藏（管理控制台关闭 AI 时隐藏） -->
-    <div class="page-head">
-      <FxPageHeader
-        eyebrow="Favorite Collections"
-        :title="t('nav_favorites')"
-        :subtitle="tf('page_sub_fav', '树形合集归档 + 全局标签体系 · 把常用片段沉淀为可复用资产')"
-      />
-      <div class="page-acts">
-        <button v-if="props.aiEnabled" type="button" class="pl-btn" @click="aiOrganize">
-          <Sparkles :size="14" /><span>{{ tf('fav_ai_organize', 'AI 整理收藏') }}</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- 原型 v1 统计卡（真实数据） -->
-    <div class="fav-stats">
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
-        <span class="clip-stat-k"><Star :size="12" />{{ tf('fav_stat_total', '收藏总数') }}</span>
-        <span class="clip-stat-v"><CountUp :key="favoriteCount" :to="favoriteCount" :duration="0.9" /><em>{{ tf('stats_unit_tiao', '条') }}</em></span>
-        <span class="clip-stat-d">{{ tf('fav_stat_total_sub', '跨 {n} 个合集', { n: collections.flatCollections.value.length }) }}</span>
-      </FxSpotlightCard>
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
-        <span class="clip-stat-k"><History :size="12" />{{ tf('fav_stat_month', '本月新增') }}</span>
-        <span class="clip-stat-v"><CountUp :key="monthNewCount" :to="monthNewCount" :duration="0.9" /><em>{{ tf('stats_unit_tiao', '条') }}</em></span>
-        <span class="clip-stat-d">{{ tf('fav_stat_month_sub', '按收藏时间统计') }}</span>
-      </FxSpotlightCard>
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
-        <span class="clip-stat-k"><Tag :size="12" />{{ tf('fav_stat_tags', '标签') }}</span>
-        <span class="clip-stat-v"><CountUp :key="allTags.length" :to="allTags.length" :duration="0.9" /><em>{{ tf('stats_unit_ge', '个') }}</em></span>
-        <span class="clip-stat-d">{{ tf('fav_stat_tags_sub', '全局标签体系') }}</span>
-      </FxSpotlightCard>
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
-        <span class="clip-stat-k"><Wifi :size="12" />{{ tf('stats_devices', '在线设备') }}</span>
-        <span class="clip-stat-v"><CountUp :key="onlineDeviceCount" :to="onlineDeviceCount" :duration="0.9" /><em>{{ tf('stats_unit_tai', '台') }}</em></span>
-        <span class="clip-stat-d">{{ tf('stats_dev_sub', '端到端加密 · 实时同步') }}</span>
-      </FxSpotlightCard>
-    </div>
-<div class="fav-col-panel" :style="{ width: sidebarWidth + 'px' }">
-      <div class="fav-col-panel-header">
-        <div class="fav-col-panel-title-wrap">
-          <span class="fav-col-panel-title">{{ t('nav_favorites') }}</span>
-          <Badge variant="outline" class="fav-count">{{ favoriteCount }}</Badge>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="fav-col-header-new-btn"
-          :title="t('fav_new_col')"
-          @click="openColModal('create')"
-        >
-          <Plus :size="14" />
-        </Button>
-      </div>
-      <!-- Breadcrumb -->
-      <div v-if="collections.breadcrumb && collections.breadcrumb.value.length > 0" class="fav-tree-breadcrumb">
-        <button class="fav-tree-breadcrumb-item" @click="collections.selectNode(null)">{{ t('fav_all') }}</button>
-        <template v-for="(crumb, idx) in collections.breadcrumb.value" :key="crumb.id">
-          <span class="fav-tree-breadcrumb-sep">/</span>
-          <button
-            class="fav-tree-breadcrumb-item"
-            :class="{ active: idx === collections.breadcrumb.value.length - 1 }"
-            @click="collections.selectNode(crumb.id)"
-          >
-            {{ crumb.name }}
+    <div class="fav-page-wrap">
+      <!-- v2 原型页头：标题 + 副题 + AI 整理收藏（管理控制台关闭 AI 时隐藏） -->
+      <div class="page-head">
+        <FxPageHeader
+          eyebrow="Favorite Collections"
+          :title="t('nav_favorites')"
+          :subtitle="tf('page_sub_fav', '树形合集归档 + 全局标签体系 · 把常用片段沉淀为可复用资产')"
+        />
+        <div class="page-acts">
+          <button v-if="props.aiEnabled" type="button" class="pl-btn" @click="aiOrganize">
+            <Sparkles :size="14" /><span>{{ tf('fav_ai_organize', 'AI 整理收藏') }}</span>
           </button>
-        </template>
+        </div>
       </div>
-      <!-- Tree nodes (flat visible list from composable) -->
-      <div class="fav-tree-list">
-        <!-- 滑动选中胶囊：原来 .fav-tree-node:has(.fav-tree-name.active) 的 accent-light 底 +
+
+      <!-- 原型 v1 统计卡（真实数据） -->
+      <div class="fav-stats">
+        <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
+          <span class="clip-stat-k"><Star :size="12" />{{ tf('fav_stat_total', '收藏总数') }}</span>
+          <span class="clip-stat-v"
+            ><CountUp :key="favoriteCount" :to="favoriteCount" :duration="0.9" /><em>{{
+              tf('stats_unit_tiao', '条')
+            }}</em></span
+          >
+          <span class="clip-stat-d">{{
+            tf('fav_stat_total_sub', '跨 {n} 个合集', { n: collections.flatCollections.value.length })
+          }}</span>
+        </FxSpotlightCard>
+        <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
+          <span class="clip-stat-k"><History :size="12" />{{ tf('fav_stat_month', '本月新增') }}</span>
+          <span class="clip-stat-v"
+            ><CountUp :key="monthNewCount" :to="monthNewCount" :duration="0.9" /><em>{{
+              tf('stats_unit_tiao', '条')
+            }}</em></span
+          >
+          <span class="clip-stat-d">{{ tf('fav_stat_month_sub', '按收藏时间统计') }}</span>
+        </FxSpotlightCard>
+        <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
+          <span class="clip-stat-k"><Tag :size="12" />{{ tf('fav_stat_tags', '标签') }}</span>
+          <span class="clip-stat-v"
+            ><CountUp :key="allTags.length" :to="allTags.length" :duration="0.9" /><em>{{
+              tf('stats_unit_ge', '个')
+            }}</em></span
+          >
+          <span class="clip-stat-d">{{ tf('fav_stat_tags_sub', '全局标签体系') }}</span>
+        </FxSpotlightCard>
+        <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
+          <span class="clip-stat-k"><Wifi :size="12" />{{ tf('stats_devices', '在线设备') }}</span>
+          <span class="clip-stat-v"
+            ><CountUp :key="onlineDeviceCount" :to="onlineDeviceCount" :duration="0.9" /><em>{{
+              tf('stats_unit_tai', '台')
+            }}</em></span
+          >
+          <span class="clip-stat-d">{{ tf('stats_dev_sub', '端到端加密 · 实时同步') }}</span>
+        </FxSpotlightCard>
+      </div>
+      <div class="fav-col-panel" :style="{ width: sidebarWidth + 'px' }">
+        <div class="fav-col-panel-header">
+          <div class="fav-col-panel-title-wrap">
+            <span class="fav-col-panel-title">{{ t('nav_favorites') }}</span>
+            <Badge variant="outline" class="fav-count">{{ favoriteCount }}</Badge>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class="fav-col-header-new-btn"
+            :title="t('fav_new_col')"
+            @click="openColModal('create')"
+          >
+            <Plus :size="14" />
+          </Button>
+        </div>
+        <!-- Breadcrumb -->
+        <div v-if="collections.breadcrumb && collections.breadcrumb.value.length > 0" class="fav-tree-breadcrumb">
+          <button class="fav-tree-breadcrumb-item" @click="collections.selectNode(null)">{{ t('fav_all') }}</button>
+          <template v-for="(crumb, idx) in collections.breadcrumb.value" :key="crumb.id">
+            <span class="fav-tree-breadcrumb-sep">/</span>
+            <button
+              class="fav-tree-breadcrumb-item"
+              :class="{ active: idx === collections.breadcrumb.value.length - 1 }"
+              @click="collections.selectNode(crumb.id)"
+            >
+              {{ crumb.name }}
+            </button>
+          </template>
+        </div>
+        <!-- Tree nodes (flat visible list from composable) -->
+        <div class="fav-tree-list">
+          <!-- 滑动选中胶囊：原来 .fav-tree-node:has(.fav-tree-name.active) 的 accent-light 底 +
              左侧 accent 竖条已撤掉，改由这个会滑动的 fill 胶囊承担（竖条是胶囊的一部分，一起滑）。
              revision 除可见节点数外还带内联新建行的显隐：它插在节点之前会整体推移后续节点，
              而容器是 flex:1 + overflow，自身尺寸不变，ResizeObserver 不会回调。 -->
-        <FxSelectionRing
-          :active="collections.activeNodeId.value"
-          variant="fill"
-          bar
-          radius="var(--radius-sm)"
-          :revision="`${collections.visibleNodes.value.length}/${showNewCollectionInput}`"
-        />
-        <!-- Inline new collection row -->
-        <div v-if="showNewCollectionInput" class="fav-tree-node fav-tree-node--new">
-          <span class="fav-tree-icon">
-            <component :is="COLLECTION_ICON_MAP[newCollectionIcon] || Folder" :size="14" />
-          </span>
-          <input
-            ref="newCollectionInputRef"
-            v-model="newCollectionName"
-            class="fav-tree-new-input"
-            :placeholder="t('fav_new_col_placeholder')"
-            maxlength="100"
-            @keydown.enter="confirmNewCollection"
-            @keydown.esc="cancelNewCollection"
-            @blur="onNewCollectionBlur"
+          <FxSelectionRing
+            :active="collections.activeNodeId.value"
+            variant="fill"
+            bar
+            radius="var(--radius-sm)"
+            :revision="`${collections.visibleNodes.value.length}/${showNewCollectionInput}`"
           />
-        </div>
-
-        <!-- Root drop zone -->
-        <div
-          class="fav-tree-drop-zone"
-          :class="{ active: collections.dropTargetId.value === null && collections.dropPosition.value === 'before' }"
-          @dragover.prevent="collections.onDragOverRoot($event)"
-          @dragleave="collections.onDragLeaveRoot()"
-          @drop.prevent="collections.onDropRoot()"
-        >
-          <span class="fav-tree-drop-line" /> {{ t('fav_drop_root') }}
-        </div>
-
-        <!-- Tree nodes -->
-        <div
-          v-for="node in collections.visibleNodes.value"
-          :key="node.id"
-          class="fav-tree-node"
-          :data-ring-key="node.id"
-          :style="{ paddingLeft: Math.max(0, (node.depth - 2) * 16) + 8 + 'px' }"
-          :class="{
-            'fav-tree-node--drag-over-inside':
-              collections.dropTargetId.value === node.id && collections.dropPosition.value === 'inside',
-            'fav-tree-node--drag-over-before':
-              collections.dropTargetId.value === node.id && collections.dropPosition.value === 'before',
-            'fav-tree-node--drag-over-after':
-              collections.dropTargetId.value === node.id && collections.dropPosition.value === 'after',
-            'fav-tree-node--dragging': collections.dragNodeId.value === node.id,
-          }"
-          draggable="true"
-          @dragstart="collections.onDragStart(node.id, $event)"
-          @dragend="collections.onDragEnd()"
-          @dragover.prevent="collections.onDragOver(node.id, $event)"
-          @dragleave="collections.onDragLeave($event)"
-          @drop.prevent="collections.onDrop(node.id)"
-          @contextmenu.prevent="collections.openCtxMenu(node.id, $event)"
-        >
-          <span
-            class="fav-tree-expand"
-            :class="{ 'fav-tree-expand--empty': !(node.children || []).length }"
-            @click.stop="(node.children || []).length && collections.toggleExpand(node.path)"
-          >
-            <ChevronRight
-              v-if="(node.children || []).length > 0"
-              :size="14"
-              :class="{ 'fav-tree-expand--open': collections.expandedPaths.value.has(node.path) }"
+          <!-- Inline new collection row -->
+          <div v-if="showNewCollectionInput" class="fav-tree-node fav-tree-node--new">
+            <span class="fav-tree-icon">
+              <component :is="COLLECTION_ICON_MAP[newCollectionIcon] || Folder" :size="14" />
+            </span>
+            <input
+              ref="newCollectionInputRef"
+              v-model="newCollectionName"
+              class="fav-tree-new-input"
+              :placeholder="t('fav_new_col_placeholder')"
+              maxlength="100"
+              @keydown.enter="confirmNewCollection"
+              @keydown.esc="cancelNewCollection"
+              @blur="onNewCollectionBlur"
             />
-          </span>
-          <span class="fav-tree-icon" :class="{ active: collections.activeNodeId.value === node.id }">
-            <component :is="COLLECTION_ICON_MAP[node.icon] || Folder" :size="14" />
-          </span>
-          <input
-            v-if="collections.renamingNodeId.value === node.id"
-            ref="renameInputRef"
-            v-model="collections.renameValue.value"
-            class="fav-tree-rename-input"
-            @keydown.enter.stop="collections.confirmRename()"
-            @keydown.esc.stop="collections.cancelRename()"
-            @blur="collections.confirmRename()"
-          />
-          <span
-            v-else
-            class="fav-tree-name"
-            :class="{ active: collections.activeNodeId.value === node.id }"
-            @click.stop="collections.selectNode(node.id)"
-            @dblclick.stop="collections.startRename(node.id)"
+          </div>
+
+          <!-- Root drop zone -->
+          <div
+            class="fav-tree-drop-zone"
+            :class="{ active: collections.dropTargetId.value === null && collections.dropPosition.value === 'before' }"
+            @dragover.prevent="collections.onDragOverRoot($event)"
+            @dragleave="collections.onDragLeaveRoot()"
+            @drop.prevent="collections.onDropRoot()"
           >
-            {{ node.name }}
-          </span>
-          <span class="fav-tree-count">{{ (node.children || []).length + node.item_count }}</span>
-          <!-- 原型：悬停显示 新建子级 / 重命名 / 删除 -->
-          <span class="fav-tree-acts">
-            <button class="fav-tree-act" :title="t('fav_new_col')" @click.stop="openColModal('create', { parentId: node.id })">
-              <Plus :size="12" />
-            </button>
-            <button
-              class="fav-tree-act"
-              :title="t('rename_btn', '重命名')"
-              @click.stop="openColModal('rename', { id: node.id, name: node.name, icon: node.icon })"
+            <span class="fav-tree-drop-line" /> {{ t('fav_drop_root') }}
+          </div>
+
+          <!-- Tree nodes -->
+          <div
+            v-for="node in collections.visibleNodes.value"
+            :key="node.id"
+            class="fav-tree-node"
+            :data-ring-key="node.id"
+            :style="{ paddingLeft: Math.max(0, (node.depth - 2) * 16) + 8 + 'px' }"
+            :class="{
+              'fav-tree-node--drag-over-inside':
+                collections.dropTargetId.value === node.id && collections.dropPosition.value === 'inside',
+              'fav-tree-node--drag-over-before':
+                collections.dropTargetId.value === node.id && collections.dropPosition.value === 'before',
+              'fav-tree-node--drag-over-after':
+                collections.dropTargetId.value === node.id && collections.dropPosition.value === 'after',
+              'fav-tree-node--dragging': collections.dragNodeId.value === node.id,
+            }"
+            draggable="true"
+            @dragstart="collections.onDragStart(node.id, $event)"
+            @dragend="collections.onDragEnd()"
+            @dragover.prevent="collections.onDragOver(node.id, $event)"
+            @dragleave="collections.onDragLeave($event)"
+            @drop.prevent="collections.onDrop(node.id)"
+            @contextmenu.prevent="collections.openCtxMenu(node.id, $event)"
+          >
+            <span
+              class="fav-tree-expand"
+              :class="{ 'fav-tree-expand--empty': !(node.children || []).length }"
+              @click.stop="(node.children || []).length && collections.toggleExpand(node.path)"
             >
-              <Pencil :size="12" />
-            </button>
-            <button class="fav-tree-act" :title="t('delete')" @click.stop="handleDeleteCollection(node.id)">
-              <Trash2 :size="12" />
-            </button>
-          </span>
-          <!-- 原型子级灰色竖向引导线 -->
-          <span
-            v-if="node.depth > 2"
-            class="fav-tree-guide"
-            :style="{ left: Math.max(0, (node.depth - 3) * 16) + 21 + 'px' }"
-          />
-        </div>
+              <ChevronRight
+                v-if="(node.children || []).length > 0"
+                :size="14"
+                :class="{ 'fav-tree-expand--open': collections.expandedPaths.value.has(node.path) }"
+              />
+            </span>
+            <span class="fav-tree-icon" :class="{ active: collections.activeNodeId.value === node.id }">
+              <component :is="COLLECTION_ICON_MAP[node.icon] || Folder" :size="14" />
+            </span>
+            <input
+              v-if="collections.renamingNodeId.value === node.id"
+              ref="renameInputRef"
+              v-model="collections.renameValue.value"
+              class="fav-tree-rename-input"
+              @keydown.enter.stop="collections.confirmRename()"
+              @keydown.esc.stop="collections.cancelRename()"
+              @blur="collections.confirmRename()"
+            />
+            <span
+              v-else
+              class="fav-tree-name"
+              :class="{ active: collections.activeNodeId.value === node.id }"
+              @click.stop="collections.selectNode(node.id)"
+              @dblclick.stop="collections.startRename(node.id)"
+            >
+              {{ node.name }}
+            </span>
+            <span class="fav-tree-count">{{ (node.children || []).length + node.item_count }}</span>
+            <!-- 原型：悬停显示 新建子级 / 重命名 / 删除 -->
+            <span class="fav-tree-acts">
+              <button
+                class="fav-tree-act"
+                :title="t('fav_new_col')"
+                @click.stop="openColModal('create', { parentId: node.id })"
+              >
+                <Plus :size="12" />
+              </button>
+              <button
+                class="fav-tree-act"
+                :title="t('rename_btn', '重命名')"
+                @click.stop="openColModal('rename', { id: node.id, name: node.name, icon: node.icon })"
+              >
+                <Pencil :size="12" />
+              </button>
+              <button class="fav-tree-act" :title="t('delete')" @click.stop="handleDeleteCollection(node.id)">
+                <Trash2 :size="12" />
+              </button>
+            </span>
+            <!-- 原型子级灰色竖向引导线 -->
+            <span
+              v-if="node.depth > 2"
+              class="fav-tree-guide"
+              :style="{ left: Math.max(0, (node.depth - 3) * 16) + 21 + 'px' }"
+            />
+          </div>
 
-        <!-- Bottom drop zone -->
-        <div
-          class="fav-tree-drop-zone fav-tree-drop-zone--bottom"
-          :class="{ active: collections.dropTargetId.value === null && collections.dropPosition.value === 'after' }"
-          @dragover.prevent="collections.onDragOverBottom($event)"
-          @dragleave="collections.onDragLeaveBottom()"
-          @drop.prevent="collections.onDropBottom()"
-        >
-          <span class="fav-tree-drop-line" /> {{ t('fav_drop_root') }}
+          <!-- Bottom drop zone -->
+          <div
+            class="fav-tree-drop-zone fav-tree-drop-zone--bottom"
+            :class="{ active: collections.dropTargetId.value === null && collections.dropPosition.value === 'after' }"
+            @dragover.prevent="collections.onDragOverBottom($event)"
+            @dragleave="collections.onDragLeaveBottom()"
+            @drop.prevent="collections.onDropBottom()"
+          >
+            <span class="fav-tree-drop-line" /> {{ t('fav_drop_root') }}
+          </div>
         </div>
+        <!-- Resize handle -->
+        <div class="fav-col-resize-handle" @mousedown.prevent="onResizeStart"></div>
       </div>
-      <!-- Resize handle -->
-      <div class="fav-col-resize-handle" @mousedown.prevent="onResizeStart"></div>
-    </div>
 
-    <!-- Right: Main content area -->
-    <div class="fav-main">
-      <!-- Header: search + actions (title/count moved to collection panel) -->
-      <div class="fav-header">
+      <!-- Right: Main content area -->
+      <div class="fav-main">
+        <!-- Header: search + actions (title/count moved to collection panel) -->
+        <div class="fav-header">
           <div class="fav-search">
             <Search :size="14" class="fav-search-icon" />
             <input v-model="searchInput" class="fav-search-input" :placeholder="tf('fav_search_ph', '搜索收藏内容…')" />
@@ -1610,12 +1685,7 @@ function cancelEditTags() {
             <!-- 横向滑动指示块：视图切换是**横向**分段控件，必须显式 axis="x"，
                  否则 left/width 不参与过渡 → 指示块会"跳"过去而不是"滑"过去。
                  原来 .fav-view-btn.active 的静态白底已撤掉，改由它承担（图标转 accent 保留）。 -->
-            <FxSelectionRing
-              :active="viewMode"
-              variant="fill"
-              axis="x"
-              radius="calc(var(--radius-sm) - 2px)"
-            />
+            <FxSelectionRing :active="viewMode" variant="fill" axis="x" radius="calc(var(--radius-sm) - 2px)" />
             <button
               :class="['fav-view-btn', { active: viewMode === 'grid' }]"
               data-ring-key="grid"
@@ -1633,614 +1703,656 @@ function cancelEditTags() {
               <List :size="14" />
             </button>
           </div>
-      </div>
-
-      <!-- Row 2: Tag filters -->
-      <div class="fav-tag-bar">
-        <span class="fav-tag-label">{{ t('fav_tags_label') }}</span>
-        <button :class="['fav-tag-pill', { active: !activeTagFilter }]" @click="activeTagFilter = null">
-          {{ t('fav_filter_all') }}
-        </button>
-        <button
-          v-for="tag in allTags"
-          :key="tag.name"
-          :class="['fav-tag-pill', { active: activeTagFilter === tag.name }]"
-          @click="activeTagFilter = activeTagFilter === tag.name ? null : tag.name"
-        >
-          <span class="fav-tag-dot" :style="{ background: tagDotColor(tag.name) }" />{{ tag.name }}
-        </button>
-        <span class="fav-tag-grow" />
-        <button class="fav-manage-tags-btn" @click="manageTagsOpen = true">
-          <Tag :size="12" /><span>{{ t('fav_manage_tags', '管理标签') }}</span>
-        </button>
-      </div>
-
-      <!-- 原型「管理标签」弹窗：色块(点按改色) + 名称 + 使用次数 + 删除 + 完成 -->
-      <Teleport to="body">
-        <div v-if="manageTagsOpen" class="fav-modal-mask" @click.self="manageTagsOpen = false">
-          <div class="fav-modal fav-modal--tags">
-            <div class="fav-modal-head">
-              <span>{{ t('fav_manage_tags', '管理标签') }}</span>
-              <button class="fav-modal-close" @click="manageTagsOpen = false"><X :size="14" /></button>
-            </div>
-            <div class="fav-modal-body">
-              <div class="fav-modal-sub">{{ tf('fav_manage_tags_sub', '标签是全局的实体，可挂在任意收藏条目上；颜色修改即时生效') }}</div>
-              <div v-if="allTags.length === 0" class="fav-manage-empty">{{ t('fav_tags_empty', '暂无标签') }}</div>
-              <div v-for="tag in allTags" :key="tag.name" class="fav-manage-row">
-                <label
-                  class="fav-manage-swatch"
-                  :style="{ background: tagDotColor(tag.name) }"
-                  :title="tf('fav_tag_color_edit', '修改颜色')"
-                >
-                  <input
-                    type="color"
-                    :value="tagDotColor(tag.name)"
-                    @change="recolorTag(tag.name, ($event.target as HTMLInputElement).value)"
-                  />
-                </label>
-                <input
-                  v-if="renamingTag === tag.name"
-                  v-model="renameTagValue"
-                  class="fav-modal-input fav-manage-rename"
-                  maxlength="50"
-                  @keydown.enter="saveTagRename(tag.name)"
-                  @keydown.esc="renamingTag = null"
-                  @blur="saveTagRename(tag.name)"
-                />
-                <template v-else>
-                  <span class="fav-manage-name">{{ tag.name }}</span>
-                  <span class="fav-manage-count">{{ tf('fav_tag_usage_n', '{n} 处使用', { n: tagUsage(tag.name) }) }}</span>
-                </template>
-                <button
-                  v-if="renamingTag !== tag.name"
-                  class="fav-manage-del"
-                  :title="tf('rename_btn', '重命名')"
-                  @click="startTagRename(tag.name)"
-                >
-                  <Pencil :size="13" />
-                </button>
-                <button class="fav-manage-del" :title="t('delete')" @click="removeTag(tag.name)">
-                  <Trash2 :size="13" />
-                </button>
-              </div>
-              <div class="fav-manage-create">
-                <span class="fav-manage-swatch fav-manage-swatch--new" :title="tf('fav_tag_color_new', '新标签颜色')">
-                  <input v-model="newTagColor" type="color" />
-                </span>
-                <input
-                  v-model="newTagName"
-                  class="fav-modal-input fav-manage-rename"
-                  :placeholder="tf('tag_new_ph', '输入标签名，例如：灵感')"
-                  maxlength="50"
-                  @keydown.enter="createTagPreset"
-                />
-                <button
-                  type="button"
-                  class="pl-btn pl-btn--sm pl-btn--acc"
-                  :disabled="isSavingTag || !newTagName.trim()"
-                  @click="createTagPreset"
-                >
-                  {{ tf('tag_create_btn', '新建') }}
-                </button>
-              </div>
-            </div>
-            <div class="fav-modal-foot">
-              <button class="fav-modal-btn" @click="manageTagsOpen = false">{{ tf('fav_done_btn', '完成') }}</button>
-            </div>
-          </div>
         </div>
-      </Teleport>
 
-      <!-- 原型「新建/重命名收藏夹」弹窗：名称 + 自定义图标（不选 = 默认文件夹） -->
-      <Teleport to="body">
-        <div v-if="colModal" class="fav-modal-mask" @click.self="colModal = null">
-          <div class="fav-modal fav-modal--col">
-            <div class="fav-modal-head">
-              <span>{{ colModal.mode === 'create' ? t('fav_new_col') : tf('fav_rename_col', '重命名收藏夹') }}</span>
-              <button class="fav-modal-close" @click="colModal = null"><X :size="14" /></button>
-            </div>
-            <div class="fav-modal-body">
-              <div class="fav-modal-sub">
-                {{
-                  colModal.mode === 'create'
-                    ? tf('fav_col_create_sub', '收藏夹会出现在左侧树中，可拖拽整理层级')
-                    : tf('fav_col_rename_sub', '修改名称或图标；不选图标则使用默认文件夹')
-                }}
-              </div>
-              <div class="fav-modal-label">{{ tf('col_name_label', '名称') }}</div>
-              <input
-                v-model="colModal.name"
-                class="fav-modal-input"
-                :placeholder="t('fav_new_col_placeholder')"
-                maxlength="100"
-                @keydown.enter="saveColModal"
-                @keydown.esc="colModal = null"
-              />
-              <div class="fav-modal-label">{{ tf('col_icon_label', '图标') }}</div>
-              <div class="fav-modal-icons">
-                <button
-                  v-for="ic in ICON_CHOICES"
-                  :key="ic"
-                  :class="['fav-modal-icon', { active: colModal.icon === ic }]"
-                  :title="ic === 'folder' ? tf('fav_col_default_icon', '默认文件夹') : ''"
-                  @click="colModal.icon = ic"
-                >
-                  <component :is="COLLECTION_ICON_MAP[ic] || Folder" :size="15" />
-                </button>
-              </div>
-            </div>
-            <div class="fav-modal-foot">
-              <button class="fav-modal-btn" @click="colModal = null">{{ t('cancel_btn') }}</button>
-              <button
-                class="fav-modal-btn fav-modal-btn--acc"
-                :disabled="isCreatingCollection || !colModal.name.trim()"
-                @click="saveColModal"
-              >
-                {{ isCreatingCollection ? tf('saving_btn', '保存中…') : t('save_btn') }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Teleport>
-
-      <!-- 原型 favWhere：当前位置提示行 -->
-      <div class="fav-where">{{ favWhere }}</div>
-
-      <!-- A2：页内内联 AI 结果区（列表上方）：总结卡 / 整理流程卡 -->
-      <div v-if="showSummarize || showOrganizeFlow" class="fav-ai-zone">
-        <InlineAiCard
-          v-if="showSummarize"
-          :title="tf('fav_ai_summarize_col', '总结这个合集')"
-          :status="summarizeAi.status.value"
-          :text="summarizeAi.text.value"
-          :display-text="summarizeAi.displayText.value"
-          :streaming="summarizeAi.streaming.value"
-          :error="summarizeAi.error.value"
-          closable
-          @close="closeSummarize"
-          @retry="retrySummarize"
-        />
-        <FavOrganizeFlow
-          v-if="showOrganizeFlow"
-          :items="favoriteItems"
-          @close="showOrganizeFlow = false"
-          @applied="onOrganizeApplied"
-        />
-      </div>
-
-      <!-- Content -->
-      <div ref="favContentRef" class="fav-content">
-        <!-- 批量选择条：与剪贴板 .batch-bar 同一套（吸附 + accent 描边 + pl-pop-in 入场）。
-             全选 / 已选 N 项 / 批量取消收藏 / 取消 —— 之前收藏页缺全选，与剪贴板不统一。 -->
-        <div v-if="batchMode" class="batch-bar fav-batchbar">
-          <label @click="toggleSelectAll">
-            <FxSpringCheck class="fx-check" :checked="allSelected" />
-            {{ t('batch_select_all', '全选') }}
-          </label>
-          <span class="sel-info">{{ tf('batch_selected_n', '已选 {n} 项', { n: selectedCount }) }}</span>
-          <span class="fav-batchbar-grow" />
-          <button type="button" class="pl-btn pl-btn--sm" :disabled="selectedCount === 0" @click="batchUnfavorite">
-            <Star :size="12" fill="currentColor" /><span>{{ t('unfavorite') }}</span>
+        <!-- Row 2: Tag filters -->
+        <div class="fav-tag-bar">
+          <span class="fav-tag-label">{{ t('fav_tags_label') }}</span>
+          <button :class="['fav-tag-pill', { active: !activeTagFilter }]" @click="activeTagFilter = null">
+            {{ t('fav_filter_all') }}
           </button>
-          <button type="button" class="pl-btn pl-btn--sm fav-batchbar-cancel" @click="toggleBatchMode">
-            <X :size="12" /><span>{{ t('cancel_btn') }}</span>
-          </button>
-        </div>
-        <!-- Skeleton loading -->
-        <div v-if="collections.loading.value || clip.loading.value" class="fav-skeleton">
-          <div v-if="viewMode === 'grid'" class="fav-skeleton-grid">
-            <div v-for="i in 8" :key="i" class="fav-skeleton-card" />
-          </div>
-          <div v-else class="fav-skeleton-list">
-            <div v-for="i in 5" :key="i" class="fav-skeleton-row" />
-          </div>
-        </div>
-        <!-- Load failed: 与真空态区分，提供重试入口 -->
-        <div v-else-if="loadError && favoriteItems.length === 0" class="fav-empty">
-          <div class="fav-empty-icon fav-empty-icon-error"><AlertTriangle :size="48" :stroke-width="1.2" /></div>
-          <h3 class="fav-empty-title">
-            <DecryptedText :text="t('load_failed_title')" :speed="42" :use-original-chars-only="true" reveal-direction="center" :sequential="true" animate-on="view" />
-          </h3>
-          <p class="fav-empty-desc">{{ t('load_failed_desc') }}</p>
-          <Button variant="outline" size="sm" class="fav-retry-btn" @click="reloadFavorites">
-            <RefreshCw :size="14" /> {{ t('retry_btn') }}
-          </Button>
-        </div>
-        <!-- Empty -->
-        <div v-else-if="favoriteItems.length === 0 && !searchInput" class="fav-empty">
-          <div class="fav-empty-icon"><Star :size="48" :stroke-width="1.2" /></div>
-          <h3 class="fav-empty-title">
-            <DecryptedText :text="t('fav_empty_title')" :speed="42" :use-original-chars-only="true" reveal-direction="center" :sequential="true" animate-on="view" />
-          </h3>
-          <p class="fav-empty-desc">{{ t('fav_empty_desc') }}</p>
-          <Button @click="goToClipboard"><ClipboardList :size="14" /> {{ t('fav_empty_action') }}</Button>
-        </div>
-        <div v-else-if="favoriteItems.length === 0 && searchInput" class="fav-empty">
-          <div class="fav-empty-icon"><Search :size="48" :stroke-width="1.2" /></div>
-          <h3 class="fav-empty-title">
-            <DecryptedText :text="t('fav_search_empty_title')" :speed="42" :use-original-chars-only="true" reveal-direction="center" :sequential="true" animate-on="view" />
-          </h3>
-          <p class="fav-empty-desc">{{ t('fav_search_empty_desc') }}</p>
-        </div>
-
-        <!-- LIST VIEW (grouped) -->
-        <!-- 原型 favorites.html：单列 .clip-item 行（扁平、无分组头），保留标签编辑/拖拽/批量能力 -->
-        <div v-else-if="viewMode === 'list'" class="fav-clip-list" @mouseleave="hoveredFavKey = null">
-          <!-- 滑动 hover 环：本列表无选中态，环跟着鼠标走（空心环压在行上面，DOM 顺序无所谓）。
-               容器同时是环的 parentElement，行元素的 offsetParent 必须是它 —— 见 favorites-view.css -->
-          <FxSelectionRing :active="hoveredFavKey" :revision="favoriteItems.length" />
-          <div
-            v-fx-reveal
-            v-for="item in favoriteItems"
-            :key="item.id"
-            :data-ring-key="item.id"
-            class="clip-item fav-clip-item"
-            :class="{
-              'fav-item--editing-tags': editingTagsItemId === item.id,
-              'fav-list-item--dropdown-open': addToColItemId === item.id,
-              selected: batchMode && selectedIds.has(item.id),
-            }"
-            :draggable="!batchMode"
-            @click="onFavRowClick(item)"
-            @mouseenter="hoveredFavKey = item.id"
-            @dragstart="onDragStart($event, item)"
-            @dragover="onDragOver"
-            @drop="onDrop($event, item)"
-            @dragend="onDragEnd"
+          <button
+            v-for="tag in allTags"
+            :key="tag.name"
+            :class="['fav-tag-pill', { active: activeTagFilter === tag.name }]"
+            @click="activeTagFilter = activeTagFilter === tag.name ? null : tag.name"
           >
-            <FxSpringCheck
-              v-if="batchMode"
-              class="fx-row-check"
-              :checked="selectedIds.has(item.id)"
-              :aria-label="t('select_item', '选择此条')"
-              @click.stop
-              @change="toggleSelect(item.id)"
-            />
+            <span class="fav-tag-dot" :style="{ background: tagDotColor(tag.name) }" />{{ tag.name }}
+          </button>
+          <span class="fav-tag-grow" />
+          <button class="fav-manage-tags-btn" @click="manageTagsOpen = true">
+            <Tag :size="12" /><span>{{ t('fav_manage_tags', '管理标签') }}</span>
+          </button>
+        </div>
 
-            <div class="type-tile" :class="favTileClass(item)">
-              <ImageIcon v-if="item.type === 'image'" :size="16" />
-              <FileText v-else-if="item.type === 'file'" :size="16" />
-              <ExternalLink v-else-if="favBadgeClass(item) === 'b-link'" :size="16" />
-              <Code2 v-else-if="favBadgeClass(item) === 'b-code'" :size="16" />
-              <ClipboardList v-else :size="16" />
-            </div>
-
-            <div class="clip-body">
-              <!-- 原型：未解锁敏感内容用黑点掩码，动作列眼睛图标解锁 -->
-              <div class="clip-text" :class="{ code: isItemViewable(item) && favBadgeClass(item) === 'b-code' }">
-                {{ isItemViewable(item) ? formatContent(item) : '••••••••••••' }}
+        <!-- 原型「管理标签」弹窗：色块(点按改色) + 名称 + 使用次数 + 删除 + 完成 -->
+        <Teleport to="body">
+          <div v-if="manageTagsOpen" class="fav-modal-mask" @click.self="manageTagsOpen = false">
+            <div class="fav-modal fav-modal--tags">
+              <div class="fav-modal-head">
+                <span>{{ t('fav_manage_tags', '管理标签') }}</span>
+                <button class="fav-modal-close" @click="manageTagsOpen = false"><X :size="14" /></button>
               </div>
-              <div class="clip-meta">
-                <span class="badge" :class="favBadgeClass(item)">{{ favBadgeLabel(item) }}</span>
-                <span>{{ item.source || 'Desktop' }}</span>
-                <span class="mono">{{ timeAgo((item as any).favoritedAt || item.timestamp) }}</span>
-                <span v-if="(item as any).metadata?.sensitive" class="badge b-gray fav-sensitive-badge">
-                  <Lock :size="10" />{{ t('fav_sensitive') }}
-                </span>
-                <template v-if="editingTagsItemId !== item.id">
-                  <span
-                    v-for="tag in getTags(item)"
-                    :key="tag"
-                    class="tag-pill"
-                    :style="tagColorStyle(tag, _tagColorMap)"
-                    >{{ tag }}</span
+              <div class="fav-modal-body">
+                <div class="fav-modal-sub">
+                  {{ tf('fav_manage_tags_sub', '标签是全局的实体，可挂在任意收藏条目上；颜色修改即时生效') }}
+                </div>
+                <div v-if="allTags.length === 0" class="fav-manage-empty">{{ t('fav_tags_empty', '暂无标签') }}</div>
+                <div v-for="tag in allTags" :key="tag.name" class="fav-manage-row">
+                  <label
+                    class="fav-manage-swatch"
+                    :style="{ background: tagDotColor(tag.name) }"
+                    :title="tf('fav_tag_color_edit', '修改颜色')"
                   >
-                  <button class="fav-tag-add-btn" :title="t('tag_edit_hint')" @click.stop="startEditTags(item)">
-                    <Tag :size="12" />
-                  </button>
-                </template>
-              </div>
-              <!-- 打标签浮层：只勾选已有全局标签（新建/改色一律走「管理标签」） -->
-              <div v-if="editingTagsItemId === item.id" class="fav-tag-pop" @click.stop>
-                <div v-if="allTags.length === 0" class="fav-tag-pop-empty">{{ tf('fav_tag_pop_empty', '暂无全局标签，请先在「管理标签」中新建') }}</div>
-                <div v-else class="fav-tag-pop-chips">
-                  <button
-                    v-for="suggestTag in allTags"
-                    :key="suggestTag.name"
-                    :class="['fav-tag-suggest', 'fav-tag-suggest--lg', { 'fav-tag-suggest--active': getTags(item).includes(suggestTag.name) }]"
-                    :style="tagColorStyle(suggestTag.name, _tagColorMap)"
-                    @click.stop="toggleItemTag(item, suggestTag.name)"
-                  >
-                    <Check
-                      v-if="getTags(item).includes(suggestTag.name)"
-                      :size="11"
-                      class="fav-tag-suggest-check"
+                    <input
+                      type="color"
+                      :value="tagDotColor(tag.name)"
+                      @change="recolorTag(tag.name, ($event.target as HTMLInputElement).value)"
                     />
-                    <span>{{ suggestTag.name }}</span>
+                  </label>
+                  <input
+                    v-if="renamingTag === tag.name"
+                    v-model="renameTagValue"
+                    class="fav-modal-input fav-manage-rename"
+                    maxlength="50"
+                    @keydown.enter="saveTagRename(tag.name)"
+                    @keydown.esc="renamingTag = null"
+                    @blur="saveTagRename(tag.name)"
+                  />
+                  <template v-else>
+                    <span class="fav-manage-name">{{ tag.name }}</span>
+                    <span class="fav-manage-count">{{
+                      tf('fav_tag_usage_n', '{n} 处使用', { n: tagUsage(tag.name) })
+                    }}</span>
+                  </template>
+                  <button
+                    v-if="renamingTag !== tag.name"
+                    class="fav-manage-del"
+                    :title="tf('rename_btn', '重命名')"
+                    @click="startTagRename(tag.name)"
+                  >
+                    <Pencil :size="13" />
+                  </button>
+                  <button class="fav-manage-del" :title="t('delete')" @click="removeTag(tag.name)">
+                    <Trash2 :size="13" />
+                  </button>
+                </div>
+                <div class="fav-manage-create">
+                  <span class="fav-manage-swatch fav-manage-swatch--new" :title="tf('fav_tag_color_new', '新标签颜色')">
+                    <input v-model="newTagColor" type="color" />
+                  </span>
+                  <input
+                    v-model="newTagName"
+                    class="fav-modal-input fav-manage-rename"
+                    :placeholder="tf('tag_new_ph', '输入标签名，例如：灵感')"
+                    maxlength="50"
+                    @keydown.enter="createTagPreset"
+                  />
+                  <button
+                    type="button"
+                    class="pl-btn pl-btn--sm pl-btn--acc"
+                    :disabled="isSavingTag || !newTagName.trim()"
+                    @click="createTagPreset"
+                  >
+                    {{ tf('tag_create_btn', '新建') }}
                   </button>
                 </div>
               </div>
-            </div>
-
-            <div v-if="!batchMode" class="clip-acts">
-              <button
-                v-if="!isItemViewable(item)"
-                type="button"
-                class="pl-icon-btn"
-                :title="t('fav_unlock_peek', '解锁查看')"
-                @click.stop="openProtectionDialog(item)"
-              >
-                <Eye :size="14" />
-              </button>
-              <button type="button" class="pl-icon-btn" :title="t('copy')" @click.stop="onCopyItem(item)">
-                <Copy :size="14" />
-              </button>
-              <button
-                type="button"
-                class="pl-icon-btn"
-                :title="t('fav_ai_prefix', '处理这条收藏')"
-                @click.stop="onDrawerAi(t('fav_ai_prefix', '处理这条收藏'), item)"
-              >
-                <Sparkles :size="14" />
-              </button>
-              <div v-if="collections.flatCollections.value.length > 0" class="fav-add-col-wrap">
-                <button
-                  type="button"
-                  class="pl-icon-btn"
-                  :title="t('fav_add_to_col')"
-                  @click.stop="toggleAddToCol(item.id, $event)"
-                >
-                  <FolderPlus :size="14" />
-                </button>
-                <!-- Teleport 到 body：滚动容器顶部/底部都无法再裁剪层级树 -->
-                <Teleport to="body">
-                  <div
-                    v-if="addToColItemId === item.id"
-                    class="fav-pop-backdrop"
-                    @mousedown.stop
-                    @click.stop="addToColItemId = null"
-                  />
-                  <div
-                    v-if="addToColItemId === item.id"
-                    class="fav-add-col-dropdown fav-add-col-dropdown--fixed"
-                    :style="{ top: addToColPos.top + 'px', left: addToColPos.left + 'px' }"
-                    @mousedown.stop
-                    @click.stop
-                  >
-                    <button
-                      v-for="node in collections.allNodes.value"
-                      :key="node.id"
-                      type="button"
-                      class="fav-add-col-option"
-                      :style="{ paddingLeft: Math.max(0, (node.depth - 2) * 16) + 8 + 'px' }"
-                      @mousedown.stop="addToCollection(node.id, item.id)"
-                      @click.stop="addToCollection(node.id, item.id)"
-                    >
-                      <component :is="COLLECTION_ICON_MAP[node.icon] || Folder" :size="14" />
-                      <span>{{ node.name }}</span>
-                    </button>
-                  </div>
-                </Teleport>
+              <div class="fav-modal-foot">
+                <button class="fav-modal-btn" @click="manageTagsOpen = false">{{ tf('fav_done_btn', '完成') }}</button>
               </div>
-              <button type="button" class="pl-icon-btn fav-unfav-btn" :title="t('unfavorite')" @click.stop="handleUnfavorite(item)">
-                <Star :size="14" fill="currentColor" />
-              </button>
             </div>
           </div>
-        </div>
-        <!-- GRID VIEW (grouped) -->
-        <div v-else class="fav-groups">
-          <div v-for="gk in sortedGroupKeys" :key="gk" class="fav-group">
-            <div class="fav-group-header" v-fx-reveal style="cursor: pointer" @click="toggleGroup(gk)">
-              <ChevronRight
-                :size="14"
-                class="fav-group-chevron"
-                :class="{ 'fav-group-chevron--open': !collapsedGroups.has(gk) }"
-              />
-              <Badge variant="outline" class="fav-group-badge" :data-type="gk"
-                ><span class="type-dot" />{{ groupLabels[gk] }}</Badge
-              >
-              <span class="fav-group-count">{{ t('fav_items_count', { n: groupedItems[gk].length }) }}</span>
-              <div class="fav-group-line" />
-            </div>
-            <div v-if="!collapsedGroups.has(gk)" class="fav-grid">
-              <div
-                v-fx-reveal
-                v-for="item in groupedItems[gk]"
-                :key="item.id"
-                class="fav-card"
-                :class="{
-                  'fav-card--selected': selectedIds.has(item.id),
-                  'fav-item--editing-tags': editingTagsItemId === item.id,
-                  'fav-card--dropdown-open': addToColItemId === item.id,
-                }"
-                :draggable="!batchMode"
-                @click="batchMode ? toggleSelect(item.id) : undefined"
-                @dragstart="onDragStart($event, item)"
-                @dragover="onDragOver"
-                @drop="onDrop($event, item)"
-                @dragend="onDragEnd"
-              >
-                <!-- 卡头：类型 tile + 来源 + 时间（悬浮操作条盖在右上） -->
-                <div class="fav-card-head">
-                  <FxSpringCheck
-                    v-if="batchMode"
-                    class="fx-row-check"
-                    :checked="selectedIds.has(item.id)"
-                    :aria-label="t('select_item', '选择此条')"
-                    @click.stop
-                    @change="toggleSelect(item.id)"
-                  />
-                  <div class="fav-card-tile" :class="favTileClass(item)">
-                    <component :is="favTileIcon(item)" :size="13" />
-                  </div>
-                  <span class="fav-card-source">{{ item.source || 'Desktop' }}</span>
-                  <span class="fav-card-head-right">
-                    <button
-                      v-if="(item as any).metadata?.sensitive || (itemPw.isItemProtected(item) && !itemPw.isUnlocked(item.id))"
-                      type="button"
-                      class="fav-card-lock-chip"
-                      :class="{ 'pw-locked': itemPw.isItemProtected(item) && !itemPw.isUnlocked(item.id) }"
-                      :title="getProtectionTitle(item)"
-                      @click.stop="openProtectionDialog(item)"
-                    >
-                      <Lock :size="11" />
-                    </button>
-                    <span class="fav-card-time">{{ timeAgo((item as any).favoritedAt || item.timestamp) }}</span>
-                  </span>
+        </Teleport>
+
+        <!-- 原型「新建/重命名收藏夹」弹窗：名称 + 自定义图标（不选 = 默认文件夹） -->
+        <Teleport to="body">
+          <div v-if="colModal" class="fav-modal-mask" @click.self="colModal = null">
+            <div class="fav-modal fav-modal--col">
+              <div class="fav-modal-head">
+                <span>{{ colModal.mode === 'create' ? t('fav_new_col') : tf('fav_rename_col', '重命名收藏夹') }}</span>
+                <button class="fav-modal-close" @click="colModal = null"><X :size="14" /></button>
+              </div>
+              <div class="fav-modal-body">
+                <div class="fav-modal-sub">
+                  {{
+                    colModal.mode === 'create'
+                      ? tf('fav_col_create_sub', '收藏夹会出现在左侧树中，可拖拽整理层级')
+                      : tf('fav_col_rename_sub', '修改名称或图标；不选图标则使用默认文件夹')
+                  }}
                 </div>
-                <!-- 内容区：图片=媒体块；受保护=解锁条；其余=排版预览 -->
-                <div class="fav-card-body" :class="{ 'fav-card-body--media': item.type === 'image' }">
-                  <template v-if="item.type === 'image'">
-                    <img
-                      v-if="item.preview && item.preview !== 'loading'"
-                      :src="item.preview"
-                      alt=""
-                      class="fav-card-media-img"
-                    />
-                    <div v-else class="fav-card-placeholder"><ImageIcon :size="22" /></div>
-                  </template>
-                  <!-- 受保护内容：与其它卡片同构的预览区，内容用密码式黑点（不再有灰块/锁/文字按钮） -->
-                  <div v-else-if="!isItemViewable(item)" class="fav-card-text fav-card-mask">
-                    <span aria-hidden="true">{{ MASK_DOTS }}</span>
-                    <button
-                      type="button"
-                      class="fav-card-unlock"
-                      :title="t('item_unlock')"
-                      :aria-label="t('item_unlock')"
-                      @click.stop="openProtectionDialog(item)"
-                    >
-                      <Eye :size="13" />
-                    </button>
-                  </div>
-                  <div
-                    v-else-if="item.type === 'link' || detectContentType(item.content) === 'url'"
-                    class="fav-card-text fav-card-link"
+                <div class="fav-modal-label">{{ tf('col_name_label', '名称') }}</div>
+                <input
+                  v-model="colModal.name"
+                  class="fav-modal-input"
+                  :placeholder="t('fav_new_col_placeholder')"
+                  maxlength="100"
+                  @keydown.enter="saveColModal"
+                  @keydown.esc="colModal = null"
+                />
+                <div class="fav-modal-label">{{ tf('col_icon_label', '图标') }}</div>
+                <div class="fav-modal-icons">
+                  <button
+                    v-for="ic in ICON_CHOICES"
+                    :key="ic"
+                    :class="['fav-modal-icon', { active: colModal.icon === ic }]"
+                    :title="ic === 'folder' ? tf('fav_col_default_icon', '默认文件夹') : ''"
+                    @click="colModal.icon = ic"
                   >
-                    <span class="fav-card-link-url">{{ item.content }}</span>
-                    <span class="fav-card-link-domain">{{ extractDomain(item.content) }}</span>
-                  </div>
-                  <div v-else-if="item.type === 'file'" class="fav-card-text fav-card-file">
-                    <FileText :size="16" /><span>{{ formatContent(item) }}</span>
-                  </div>
-                  <div v-else class="fav-card-text">{{ formatContent(item) }}</div>
+                    <component :is="COLLECTION_ICON_MAP[ic] || Folder" :size="15" />
+                  </button>
                 </div>
-                <!-- 打标签：只勾选已有全局标签（新建/改色一律走「管理标签」） -->
+              </div>
+              <div class="fav-modal-foot">
+                <button class="fav-modal-btn" @click="colModal = null">{{ t('cancel_btn') }}</button>
+                <button
+                  class="fav-modal-btn fav-modal-btn--acc"
+                  :disabled="isCreatingCollection || !colModal.name.trim()"
+                  @click="saveColModal"
+                >
+                  {{ isCreatingCollection ? tf('saving_btn', '保存中…') : t('save_btn') }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </Teleport>
+
+        <!-- 原型 favWhere：当前位置提示行 -->
+        <div class="fav-where">{{ favWhere }}</div>
+
+        <!-- A2：页内内联 AI 结果区（列表上方）：总结卡 / 整理流程卡 -->
+        <div v-if="showSummarize || showOrganizeFlow" class="fav-ai-zone">
+          <InlineAiCard
+            v-if="showSummarize"
+            :title="tf('fav_ai_summarize_col', '总结这个合集')"
+            :status="summarizeAi.status.value"
+            :text="summarizeAi.text.value"
+            :display-text="summarizeAi.displayText.value"
+            :streaming="summarizeAi.streaming.value"
+            :error="summarizeAi.error.value"
+            closable
+            @close="closeSummarize"
+            @retry="retrySummarize"
+          />
+          <FavOrganizeFlow
+            v-if="showOrganizeFlow"
+            :items="favoriteItems"
+            @close="showOrganizeFlow = false"
+            @applied="onOrganizeApplied"
+          />
+        </div>
+
+        <!-- Content -->
+        <div ref="favContentRef" class="fav-content">
+          <!-- 批量选择条：与剪贴板 .batch-bar 同一套（吸附 + accent 描边 + pl-pop-in 入场）。
+             全选 / 已选 N 项 / 批量取消收藏 / 取消 —— 之前收藏页缺全选，与剪贴板不统一。 -->
+          <div v-if="batchMode" class="batch-bar fav-batchbar">
+            <label @click="toggleSelectAll">
+              <FxSpringCheck class="fx-check" :checked="allSelected" />
+              {{ t('batch_select_all', '全选') }}
+            </label>
+            <span class="sel-info">{{ tf('batch_selected_n', '已选 {n} 项', { n: selectedCount }) }}</span>
+            <span class="fav-batchbar-grow" />
+            <button type="button" class="pl-btn pl-btn--sm" :disabled="selectedCount === 0" @click="batchUnfavorite">
+              <Star :size="12" fill="currentColor" /><span>{{ t('unfavorite') }}</span>
+            </button>
+            <button type="button" class="pl-btn pl-btn--sm fav-batchbar-cancel" @click="toggleBatchMode">
+              <X :size="12" /><span>{{ t('cancel_btn') }}</span>
+            </button>
+          </div>
+          <!-- Skeleton loading -->
+          <div v-if="collections.loading.value || clip.loading.value" class="fav-skeleton">
+            <div v-if="viewMode === 'grid'" class="fav-skeleton-grid">
+              <div v-for="i in 8" :key="i" class="fav-skeleton-card" />
+            </div>
+            <div v-else class="fav-skeleton-list">
+              <div v-for="i in 5" :key="i" class="fav-skeleton-row" />
+            </div>
+          </div>
+          <!-- Load failed: 与真空态区分，提供重试入口 -->
+          <div v-else-if="loadError && favoriteItems.length === 0" class="fav-empty">
+            <div class="fav-empty-icon fav-empty-icon-error"><AlertTriangle :size="48" :stroke-width="1.2" /></div>
+            <h3 class="fav-empty-title">
+              <DecryptedText
+                :text="t('load_failed_title')"
+                :speed="42"
+                :use-original-chars-only="true"
+                reveal-direction="center"
+                :sequential="true"
+                animate-on="view"
+              />
+            </h3>
+            <p class="fav-empty-desc">{{ t('load_failed_desc') }}</p>
+            <Button variant="outline" size="sm" class="fav-retry-btn" @click="reloadFavorites">
+              <RefreshCw :size="14" /> {{ t('retry_btn') }}
+            </Button>
+          </div>
+          <!-- Empty -->
+          <div v-else-if="favoriteItems.length === 0 && !searchInput" class="fav-empty">
+            <div class="fav-empty-icon"><Star :size="48" :stroke-width="1.2" /></div>
+            <h3 class="fav-empty-title">
+              <DecryptedText
+                :text="t('fav_empty_title')"
+                :speed="42"
+                :use-original-chars-only="true"
+                reveal-direction="center"
+                :sequential="true"
+                animate-on="view"
+              />
+            </h3>
+            <p class="fav-empty-desc">{{ t('fav_empty_desc') }}</p>
+            <Button @click="goToClipboard"><ClipboardList :size="14" /> {{ t('fav_empty_action') }}</Button>
+          </div>
+          <div v-else-if="favoriteItems.length === 0 && searchInput" class="fav-empty">
+            <div class="fav-empty-icon"><Search :size="48" :stroke-width="1.2" /></div>
+            <h3 class="fav-empty-title">
+              <DecryptedText
+                :text="t('fav_search_empty_title')"
+                :speed="42"
+                :use-original-chars-only="true"
+                reveal-direction="center"
+                :sequential="true"
+                animate-on="view"
+              />
+            </h3>
+            <p class="fav-empty-desc">{{ t('fav_search_empty_desc') }}</p>
+          </div>
+
+          <!-- LIST VIEW (grouped) -->
+          <!-- 原型 favorites.html：单列 .clip-item 行（扁平、无分组头），保留标签编辑/拖拽/批量能力 -->
+          <div v-else-if="viewMode === 'list'" class="fav-clip-list" @mouseleave="hoveredFavKey = null">
+            <!-- 滑动 hover 环：本列表无选中态，环跟着鼠标走（空心环压在行上面，DOM 顺序无所谓）。
+               容器同时是环的 parentElement，行元素的 offsetParent 必须是它 —— 见 favorites-view.css -->
+            <FxSelectionRing :active="hoveredFavKey" :revision="favoriteItems.length" />
+            <div
+              v-for="item in favoriteItems"
+              :key="item.id"
+              v-fx-reveal
+              :data-ring-key="item.id"
+              class="clip-item fav-clip-item"
+              :class="{
+                'fav-item--editing-tags': editingTagsItemId === item.id,
+                'fav-list-item--dropdown-open': addToColItemId === item.id,
+                selected: batchMode && selectedIds.has(item.id),
+              }"
+              :draggable="!batchMode"
+              @click="onFavRowClick(item)"
+              @mouseenter="hoveredFavKey = item.id"
+              @dragstart="onDragStart($event, item)"
+              @dragover="onDragOver"
+              @drop="onDrop($event, item)"
+              @dragend="onDragEnd"
+            >
+              <FxSpringCheck
+                v-if="batchMode"
+                class="fx-row-check"
+                :checked="selectedIds.has(item.id)"
+                :aria-label="t('select_item', '选择此条')"
+                @click.stop
+                @change="toggleSelect(item.id)"
+              />
+
+              <div class="type-tile" :class="favTileClass(item)">
+                <ImageIcon v-if="item.type === 'image'" :size="16" />
+                <FileText v-else-if="item.type === 'file'" :size="16" />
+                <ExternalLink v-else-if="favBadgeClass(item) === 'b-link'" :size="16" />
+                <Code2 v-else-if="favBadgeClass(item) === 'b-code'" :size="16" />
+                <ClipboardList v-else :size="16" />
+              </div>
+
+              <div class="clip-body">
+                <!-- 原型：未解锁敏感内容用黑点掩码，动作列眼睛图标解锁 -->
+                <div class="clip-text" :class="{ code: isItemViewable(item) && favBadgeClass(item) === 'b-code' }">
+                  {{ isItemViewable(item) ? formatContent(item) : '••••••••••••' }}
+                </div>
+                <div class="clip-meta">
+                  <span class="badge" :class="favBadgeClass(item)">{{ favBadgeLabel(item) }}</span>
+                  <span>{{ item.source || 'Desktop' }}</span>
+                  <span class="mono">{{ timeAgo((item as any).favoritedAt || item.timestamp) }}</span>
+                  <span v-if="(item as any).metadata?.sensitive" class="badge b-gray fav-sensitive-badge">
+                    <Lock :size="10" />{{ t('fav_sensitive') }}
+                  </span>
+                  <template v-if="editingTagsItemId !== item.id">
+                    <span
+                      v-for="tag in getTags(item)"
+                      :key="tag"
+                      class="tag-pill"
+                      :style="tagColorStyle(tag, _tagColorMap)"
+                      >{{ tag }}</span
+                    >
+                    <button class="fav-tag-add-btn" :title="t('tag_edit_hint')" @click.stop="startEditTags(item)">
+                      <Tag :size="12" />
+                    </button>
+                  </template>
+                </div>
+                <!-- 打标签浮层：只勾选已有全局标签（新建/改色一律走「管理标签」） -->
                 <div v-if="editingTagsItemId === item.id" class="fav-tag-pop" @click.stop>
-                  <div v-if="allTags.length === 0" class="fav-tag-pop-empty">{{ tf('fav_tag_pop_empty', '暂无全局标签，请先在「管理标签」中新建') }}</div>
+                  <div v-if="allTags.length === 0" class="fav-tag-pop-empty">
+                    {{ tf('fav_tag_pop_empty', '暂无全局标签，请先在「管理标签」中新建') }}
+                  </div>
                   <div v-else class="fav-tag-pop-chips">
                     <button
                       v-for="suggestTag in allTags"
                       :key="suggestTag.name"
-                      :class="['fav-tag-suggest', 'fav-tag-suggest--lg', { 'fav-tag-suggest--active': getTags(item).includes(suggestTag.name) }]"
+                      :class="[
+                        'fav-tag-suggest',
+                        'fav-tag-suggest--lg',
+                        { 'fav-tag-suggest--active': getTags(item).includes(suggestTag.name) },
+                      ]"
                       :style="tagColorStyle(suggestTag.name, _tagColorMap)"
                       @click.stop="toggleItemTag(item, suggestTag.name)"
                     >
-                      <Check
-                        v-if="getTags(item).includes(suggestTag.name)"
-                        :size="11"
-                        class="fav-tag-suggest-check"
-                      />
+                      <Check v-if="getTags(item).includes(suggestTag.name)" :size="11" class="fav-tag-suggest-check" />
                       <span>{{ suggestTag.name }}</span>
                     </button>
                   </div>
                 </div>
-                <div v-if="!batchMode" class="fav-card-actions">
-                  <Button variant="ghost" size="icon-sm" :title="t('copy')" @click.stop="onCopyItem(item)"
-                    ><Copy :size="14"
-                  /></Button>
-                  <!-- 打标签入口：悬浮面板见下方 fav-tag-pop -->
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    :title="t('tag_edit_hint')"
-                    @click.stop="toggleEditTags(item)"
-                    ><Tag :size="14"
-                  /></Button>
-                  <Button
-                    v-if="item.type === 'image'"
-                    variant="ghost"
-                    size="icon-sm"
-                    :title="t('preview')"
-                    @click.stop="emit('preview-image', item)"
-                    ><ImageIcon :size="14"
-                  /></Button>
-                  <Button v-else-if="item.type === 'link'" variant="ghost" size="icon-sm" @click.stop="openLink(item)"
-                    ><ExternalLink :size="14"
-                  /></Button>
-                  <Button
-                    v-else-if="item.type === 'text'"
-                    variant="ghost"
-                    size="icon-sm"
-                    :title="t('preview')"
-                    @click.stop="emit('preview-text', item)"
-                    ><FileText :size="14"
-                  /></Button>
-                  <Button
-                    v-else-if="item.type === 'file'"
-                    variant="ghost"
-                    size="icon-sm"
-                    :title="t('preview')"
-                    @click.stop="emit('preview-file', item)"
-                    ><FileText :size="14"
-                  /></Button>
-                  <Button
-                    v-if="item.type === 'file' && hasLocalPath(item)"
-                    variant="ghost"
-                    size="icon-sm"
-                    :title="t('show_in_folder')"
-                    @click.stop="revealFileFolder(item)"
-                    ><Folder :size="14"
-                  /></Button>
-                  <!-- Add to collection -->
-                  <div v-if="collections.flatCollections.value.length > 0" class="fav-add-col-wrap">
+              </div>
+
+              <div v-if="!batchMode" class="clip-acts">
+                <button
+                  v-if="!isItemViewable(item)"
+                  type="button"
+                  class="pl-icon-btn"
+                  :title="t('fav_unlock_peek', '解锁查看')"
+                  @click.stop="openProtectionDialog(item)"
+                >
+                  <Eye :size="14" />
+                </button>
+                <button type="button" class="pl-icon-btn" :title="t('copy')" @click.stop="onCopyItem(item)">
+                  <Copy :size="14" />
+                </button>
+                <button
+                  type="button"
+                  class="pl-icon-btn"
+                  :title="t('fav_ai_prefix', '处理这条收藏')"
+                  @click.stop="onDrawerAi(t('fav_ai_prefix', '处理这条收藏'), item)"
+                >
+                  <Sparkles :size="14" />
+                </button>
+                <div v-if="collections.flatCollections.value.length > 0" class="fav-add-col-wrap">
+                  <button
+                    type="button"
+                    class="pl-icon-btn"
+                    :title="t('fav_add_to_col')"
+                    @click.stop="toggleAddToCol(item.id, $event)"
+                  >
+                    <FolderPlus :size="14" />
+                  </button>
+                  <!-- Teleport 到 body：滚动容器顶部/底部都无法再裁剪层级树 -->
+                  <Teleport to="body">
+                    <div
+                      v-if="addToColItemId === item.id"
+                      class="fav-pop-backdrop"
+                      @mousedown.stop
+                      @click.stop="addToColItemId = null"
+                    />
+                    <div
+                      v-if="addToColItemId === item.id"
+                      class="fav-add-col-dropdown fav-add-col-dropdown--fixed"
+                      :style="{ top: addToColPos.top + 'px', left: addToColPos.left + 'px' }"
+                      @mousedown.stop
+                      @click.stop
+                    >
+                      <button
+                        v-for="node in collections.allNodes.value"
+                        :key="node.id"
+                        type="button"
+                        class="fav-add-col-option"
+                        :style="{ paddingLeft: Math.max(0, (node.depth - 2) * 16) + 8 + 'px' }"
+                        @mousedown.stop="addToCollection(node.id, item.id)"
+                        @click.stop="addToCollection(node.id, item.id)"
+                      >
+                        <component :is="COLLECTION_ICON_MAP[node.icon] || Folder" :size="14" />
+                        <span>{{ node.name }}</span>
+                      </button>
+                    </div>
+                  </Teleport>
+                </div>
+                <button
+                  type="button"
+                  class="pl-icon-btn fav-unfav-btn"
+                  :title="t('unfavorite')"
+                  @click.stop="handleUnfavorite(item)"
+                >
+                  <Star :size="14" fill="currentColor" />
+                </button>
+              </div>
+            </div>
+          </div>
+          <!-- GRID VIEW (grouped) -->
+          <div v-else class="fav-groups">
+            <div v-for="gk in sortedGroupKeys" :key="gk" class="fav-group">
+              <div v-fx-reveal class="fav-group-header" style="cursor: pointer" @click="toggleGroup(gk)">
+                <ChevronRight
+                  :size="14"
+                  class="fav-group-chevron"
+                  :class="{ 'fav-group-chevron--open': !collapsedGroups.has(gk) }"
+                />
+                <Badge variant="outline" class="fav-group-badge" :data-type="gk"
+                  ><span class="type-dot" />{{ groupLabels[gk] }}</Badge
+                >
+                <span class="fav-group-count">{{ t('fav_items_count', { n: groupedItems[gk].length }) }}</span>
+                <div class="fav-group-line" />
+              </div>
+              <div v-if="!collapsedGroups.has(gk)" class="fav-grid">
+                <div
+                  v-for="item in groupedItems[gk]"
+                  :key="item.id"
+                  v-fx-reveal
+                  class="fav-card"
+                  :class="{
+                    'fav-card--selected': selectedIds.has(item.id),
+                    'fav-item--editing-tags': editingTagsItemId === item.id,
+                    'fav-card--dropdown-open': addToColItemId === item.id,
+                  }"
+                  :draggable="!batchMode"
+                  @click="batchMode ? toggleSelect(item.id) : undefined"
+                  @dragstart="onDragStart($event, item)"
+                  @dragover="onDragOver"
+                  @drop="onDrop($event, item)"
+                  @dragend="onDragEnd"
+                >
+                  <!-- 卡头：类型 tile + 来源 + 时间（悬浮操作条盖在右上） -->
+                  <div class="fav-card-head">
+                    <FxSpringCheck
+                      v-if="batchMode"
+                      class="fx-row-check"
+                      :checked="selectedIds.has(item.id)"
+                      :aria-label="t('select_item', '选择此条')"
+                      @click.stop
+                      @change="toggleSelect(item.id)"
+                    />
+                    <div class="fav-card-tile" :class="favTileClass(item)">
+                      <component :is="favTileIcon(item)" :size="13" />
+                    </div>
+                    <span class="fav-card-source">{{ item.source || 'Desktop' }}</span>
+                    <span class="fav-card-head-right">
+                      <button
+                        v-if="
+                          (item as any).metadata?.sensitive ||
+                          (itemPw.isItemProtected(item) && !itemPw.isUnlocked(item.id))
+                        "
+                        type="button"
+                        class="fav-card-lock-chip"
+                        :class="{ 'pw-locked': itemPw.isItemProtected(item) && !itemPw.isUnlocked(item.id) }"
+                        :title="getProtectionTitle(item)"
+                        @click.stop="openProtectionDialog(item)"
+                      >
+                        <Lock :size="11" />
+                      </button>
+                      <span class="fav-card-time">{{ timeAgo((item as any).favoritedAt || item.timestamp) }}</span>
+                    </span>
+                  </div>
+                  <!-- 内容区：图片=媒体块；受保护=解锁条；其余=排版预览 -->
+                  <div class="fav-card-body" :class="{ 'fav-card-body--media': item.type === 'image' }">
+                    <template v-if="item.type === 'image'">
+                      <img
+                        v-if="item.preview && item.preview !== 'loading'"
+                        :src="item.preview"
+                        alt=""
+                        class="fav-card-media-img"
+                      />
+                      <div v-else class="fav-card-placeholder"><ImageIcon :size="22" /></div>
+                    </template>
+                    <!-- 受保护内容：与其它卡片同构的预览区，内容用密码式黑点（不再有灰块/锁/文字按钮） -->
+                    <div v-else-if="!isItemViewable(item)" class="fav-card-text fav-card-mask">
+                      <span aria-hidden="true">{{ MASK_DOTS }}</span>
+                      <button
+                        type="button"
+                        class="fav-card-unlock"
+                        :title="t('item_unlock')"
+                        :aria-label="t('item_unlock')"
+                        @click.stop="openProtectionDialog(item)"
+                      >
+                        <Eye :size="13" />
+                      </button>
+                    </div>
+                    <div
+                      v-else-if="item.type === 'link' || detectContentType(item.content) === 'url'"
+                      class="fav-card-text fav-card-link"
+                    >
+                      <span class="fav-card-link-url">{{ item.content }}</span>
+                      <span class="fav-card-link-domain">{{ extractDomain(item.content) }}</span>
+                    </div>
+                    <div v-else-if="item.type === 'file'" class="fav-card-text fav-card-file">
+                      <FileText :size="16" /><span>{{ formatContent(item) }}</span>
+                    </div>
+                    <div v-else class="fav-card-text">{{ formatContent(item) }}</div>
+                  </div>
+                  <!-- 打标签：只勾选已有全局标签（新建/改色一律走「管理标签」） -->
+                  <div v-if="editingTagsItemId === item.id" class="fav-tag-pop" @click.stop>
+                    <div v-if="allTags.length === 0" class="fav-tag-pop-empty">
+                      {{ tf('fav_tag_pop_empty', '暂无全局标签，请先在「管理标签」中新建') }}
+                    </div>
+                    <div v-else class="fav-tag-pop-chips">
+                      <button
+                        v-for="suggestTag in allTags"
+                        :key="suggestTag.name"
+                        :class="[
+                          'fav-tag-suggest',
+                          'fav-tag-suggest--lg',
+                          { 'fav-tag-suggest--active': getTags(item).includes(suggestTag.name) },
+                        ]"
+                        :style="tagColorStyle(suggestTag.name, _tagColorMap)"
+                        @click.stop="toggleItemTag(item, suggestTag.name)"
+                      >
+                        <Check
+                          v-if="getTags(item).includes(suggestTag.name)"
+                          :size="11"
+                          class="fav-tag-suggest-check"
+                        />
+                        <span>{{ suggestTag.name }}</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div v-if="!batchMode" class="fav-card-actions">
+                    <Button variant="ghost" size="icon-sm" :title="t('copy')" @click.stop="onCopyItem(item)"
+                      ><Copy :size="14"
+                    /></Button>
+                    <!-- 打标签入口：悬浮面板见下方 fav-tag-pop -->
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      :title="t('fav_add_to_col')"
-                      @click.stop="toggleAddToCol(item.id, $event)"
-                      ><FolderPlus :size="14"
+                      :title="t('tag_edit_hint')"
+                      @click.stop="toggleEditTags(item)"
+                      ><Tag :size="14"
                     /></Button>
-                    <Teleport to="body">
-                      <div
-                        v-if="addToColItemId === item.id"
-                        class="fav-pop-backdrop"
-                        @mousedown.stop
-                        @click.stop="addToColItemId = null"
-                      />
-                      <div
-                        v-if="addToColItemId === item.id"
-                        class="fav-add-col-dropdown fav-add-col-dropdown--fixed"
-                        :style="{ top: addToColPos.top + 'px', left: addToColPos.left + 'px' }"
-                        @mousedown.stop
-                        @click.stop
-                      >
-                        <button
-                          v-for="node in collections.allNodes.value"
-                          :key="node.id"
-                          type="button"
-                          class="fav-add-col-option"
-                          :style="{ paddingLeft: Math.max(0, (node.depth - 2) * 16) + 8 + 'px' }"
-                          @mousedown.stop="addToCollection(node.id, item.id)"
-                          @click.stop="addToCollection(node.id, item.id)"
+                    <Button
+                      v-if="item.type === 'image'"
+                      variant="ghost"
+                      size="icon-sm"
+                      :title="t('preview')"
+                      @click.stop="emit('preview-image', item)"
+                      ><ImageIcon :size="14"
+                    /></Button>
+                    <Button v-else-if="item.type === 'link'" variant="ghost" size="icon-sm" @click.stop="openLink(item)"
+                      ><ExternalLink :size="14"
+                    /></Button>
+                    <Button
+                      v-else-if="item.type === 'text'"
+                      variant="ghost"
+                      size="icon-sm"
+                      :title="t('preview')"
+                      @click.stop="emit('preview-text', item)"
+                      ><FileText :size="14"
+                    /></Button>
+                    <Button
+                      v-else-if="item.type === 'file'"
+                      variant="ghost"
+                      size="icon-sm"
+                      :title="t('preview')"
+                      @click.stop="emit('preview-file', item)"
+                      ><FileText :size="14"
+                    /></Button>
+                    <Button
+                      v-if="item.type === 'file' && hasLocalPath(item)"
+                      variant="ghost"
+                      size="icon-sm"
+                      :title="t('show_in_folder')"
+                      @click.stop="revealFileFolder(item)"
+                      ><Folder :size="14"
+                    /></Button>
+                    <!-- Add to collection -->
+                    <div v-if="collections.flatCollections.value.length > 0" class="fav-add-col-wrap">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        :title="t('fav_add_to_col')"
+                        @click.stop="toggleAddToCol(item.id, $event)"
+                        ><FolderPlus :size="14"
+                      /></Button>
+                      <Teleport to="body">
+                        <div
+                          v-if="addToColItemId === item.id"
+                          class="fav-pop-backdrop"
+                          @mousedown.stop
+                          @click.stop="addToColItemId = null"
+                        />
+                        <div
+                          v-if="addToColItemId === item.id"
+                          class="fav-add-col-dropdown fav-add-col-dropdown--fixed"
+                          :style="{ top: addToColPos.top + 'px', left: addToColPos.left + 'px' }"
+                          @mousedown.stop
+                          @click.stop
                         >
-                          <component :is="COLLECTION_ICON_MAP[node.icon] || Folder" :size="14" />
-                          <span>{{ node.name }}</span>
-                        </button>
-                      </div>
-                    </Teleport>
+                          <button
+                            v-for="node in collections.allNodes.value"
+                            :key="node.id"
+                            type="button"
+                            class="fav-add-col-option"
+                            :style="{ paddingLeft: Math.max(0, (node.depth - 2) * 16) + 8 + 'px' }"
+                            @mousedown.stop="addToCollection(node.id, item.id)"
+                            @click.stop="addToCollection(node.id, item.id)"
+                          >
+                            <component :is="COLLECTION_ICON_MAP[node.icon] || Folder" :size="14" />
+                            <span>{{ node.name }}</span>
+                          </button>
+                        </div>
+                      </Teleport>
+                    </div>
+                    <Button variant="ghost" size="icon-sm" class="fav-unfav-btn" @click.stop="handleUnfavorite(item)"
+                      ><Star :size="14" fill="currentColor"
+                    /></Button>
                   </div>
-                  <Button variant="ghost" size="icon-sm" class="fav-unfav-btn" @click.stop="handleUnfavorite(item)"
-                    ><Star :size="14" fill="currentColor"
-                  /></Button>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- 收藏分页哨兵（B10）：滚动进入视口自动加载下一页；
+          <!-- 收藏分页哨兵（B10）：滚动进入视口自动加载下一页；
              同时本身是个可点按钮，IntersectionObserver 不可用时仍能手动加载 -->
-        <div v-if="favHasMore && favoriteItems.length > 0" ref="favSentinelRef" class="fav-load-more">
-          <Button variant="outline" size="sm" :disabled="favLoadingMore" @click="loadMoreFavorites">
-            <span v-if="favLoadingMore">{{ t('loading_more') }}</span>
-            <span v-else>{{ t('load_more') }}</span>
-          </Button>
+          <div v-if="favHasMore && favoriteItems.length > 0" ref="favSentinelRef" class="fav-load-more">
+            <Button variant="outline" size="sm" :disabled="favLoadingMore" @click="loadMoreFavorites">
+              <span v-if="favLoadingMore">{{ t('loading_more') }}</span>
+              <span v-else>{{ t('load_more') }}</span>
+            </Button>
+          </div>
         </div>
       </div>
     </div>
-    </div><!-- /fav-page-wrap -->
-</div>
+    <!-- /fav-page-wrap -->
+  </div>
 
   <!-- Context menu for collection tree nodes -->
   <Teleport to="body">
@@ -2310,3 +2422,21 @@ function cancelEditTags() {
     @unlocked="onProtectionUnlocked"
   />
 </template>
+
+<style src="./favorites-view.css" scoped></style>
+
+<style scoped>
+/* 收藏分页加载区（B10）：样式独立成块，不侵入共有的 favorites-view.css */
+.fav-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 24px;
+}
+/* A2：页内内联 AI 结果区（总结卡 / 整理流程卡）纵向排布 */
+.fav-ai-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 2px;
+}
+</style>

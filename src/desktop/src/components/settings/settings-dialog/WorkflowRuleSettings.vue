@@ -315,7 +315,12 @@ onMounted(loadRules)
 
         <label v-if="editing.actionType === 'tag'" class="wf-field wf-field--full">
           <span class="wf-label">{{ tf('wf_tags', '要打的标签（逗号分隔）') }}</span>
-          <input v-model="tagsInput" class="wf-input" :placeholder="tf('wf_ph_tags', '例如：todo, 工作, 重要')" @focus="syncInputs" />
+          <input
+            v-model="tagsInput"
+            class="wf-input"
+            :placeholder="tf('wf_ph_tags', '例如：todo, 工作, 重要')"
+            @focus="syncInputs"
+          />
         </label>
 
         <label class="wf-field">
@@ -369,11 +374,7 @@ onMounted(loadRules)
           <button class="wf-icon-btn" :title="tf('wf_edit', '编辑')" @click="startEdit(rule)">
             <Pencil :size="13" />
           </button>
-          <button
-            class="wf-icon-btn wf-icon-btn--danger"
-            :title="tf('wf_delete', '删除')"
-            @click="deleteRule(rule.id)"
-          >
+          <button class="wf-icon-btn wf-icon-btn--danger" :title="tf('wf_delete', '删除')" @click="deleteRule(rule.id)">
             <Trash2 :size="13" />
           </button>
         </div>

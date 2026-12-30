@@ -9,7 +9,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: ${DB_USER:-clipsync}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-clipsync123}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请在 .env 设置 DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME:-clipsync}
       TZ: Asia/Shanghai
     ports:
@@ -37,7 +37,7 @@ services:
     command: >
       redis-server
       --appendonly yes
-      --requirepass ${REDIS_PASSWORD:-clipsync123}
+      --requirepass ${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
     ports:
@@ -45,7 +45,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-clipsync123}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?}", "ping"]
       interval: 30s
       timeout: 3s
       retries: 5
@@ -76,12 +76,12 @@ services:
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-clipsync}
       DB_USER: ${DB_USER:-clipsync}
-      DB_PASSWORD: ${DB_PASSWORD:-clipsync123}
+      DB_PASSWORD: ${DB_PASSWORD:?请在 .env 设置 DB_PASSWORD}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-clipsync123}
-      JWT_SECRET: ${JWT_SECRET:-your-secret-key}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-your-32byte-encryption-key!!!!}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置强随机 JWT_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?请在 .env 设置 32+ 字符 ENCRYPTION_KEY}
       # CO-34：CSRF_SECRET/ALLOWED_ORIGINS 死变量已删（server 代码零读取；CSRF 走 csrfTokens 机制，CORS 白名单在 config 内置）
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
@@ -123,12 +123,12 @@ services:
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-clipsync}
       DB_USER: ${DB_USER:-clipsync}
-      DB_PASSWORD: ${DB_PASSWORD:-clipsync123}
+      DB_PASSWORD: ${DB_PASSWORD:?请在 .env 设置 DB_PASSWORD}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-clipsync123}
-      JWT_SECRET: ${JWT_SECRET:-your-secret-key}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-your-32byte-encryption-key!!!!}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置强随机 JWT_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?请在 .env 设置 32+ 字符 ENCRYPTION_KEY}
       # CO-34：CSRF_SECRET/ALLOWED_ORIGINS 死变量已删（同上）
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
@@ -182,7 +182,7 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: ${DB_USER:-clipsync}
-      PGPASSWORD: ${DB_PASSWORD:-clipsync123}
+      PGPASSWORD: ${DB_PASSWORD:?请在 .env 设置 DB_PASSWORD}
       PGDATABASE: ${DB_NAME:-clipsync}
       TZ: Asia/Shanghai
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}

@@ -228,7 +228,9 @@ export function useClipboard() {
       // 设备页同步日志：本机采集/上传 = 上行
       try {
         useSyncLog().pushLocal(payload)
-      } catch { /* 日志尽力而为 */ }
+      } catch {
+        /* 日志尽力而为 */
+      }
 
       const contentType = payload?.contentType as string | undefined
 
@@ -433,9 +435,7 @@ export function useClipboard() {
       const isServerItem = !isLocalItemId(item.id)
       const recordUseIfServer = () => {
         if (!isServerItem) return
-        recordUse(item.id).catch((e: any) =>
-          console.warn('[Clipboard] record use failed:', e?.message || e),
-        )
+        recordUse(item.id).catch((e: any) => console.warn('[Clipboard] record use failed:', e?.message || e))
       }
 
       if (item.type === 'file') {
@@ -682,7 +682,10 @@ export function useClipboard() {
         (contentSize === 0 || textContent.length < contentSize)
       if (needsFetch) {
         try {
-          const full = await api<{ contentEncrypted: string; metadata?: unknown }>('GET', `/api/clipboard/${item.id}/content`)
+          const full = await api<{ contentEncrypted: string; metadata?: unknown }>(
+            'GET',
+            `/api/clipboard/${item.id}/content`,
+          )
           if (full.ok && full.data?.contentEncrypted) {
             // B7：E2E 条目先解密再写剪贴板；解密失败保持占位文本（绝不把密文写进系统剪贴板）
             const plain = await decryptIfE2e(full.data.contentEncrypted, full.data.metadata ?? item.metadata)

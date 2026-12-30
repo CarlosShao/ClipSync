@@ -303,30 +303,13 @@ export function generateRSAKeyPair() {
       format: 'pem',
     },
   });
-  
+
   logger.info('RSA key pair generated');
   return { privateKey, publicKey };
 }
 
-/**
- * 计算字段的哈希值（用于搜索，不存储明文）
- * @param {string} value - 明文
- * @returns {string} 哈希值（SHA-256）
- */
-export function hashField(value) {
-  return crypto.createHash('sha256').update(value).digest('hex');
-}
-
-/**
- * 验证字段的哈希值
- * @param {string} value - 明文
- * @param {string} hash - 哈希值
- * @returns {boolean} 是否匹配
- */
-export function verifyHash(value, hash) {
-  const computedHash = hashField(value);
-  return crypto.timingSafeEqual(Buffer.from(computedHash, 'hex'), Buffer.from(hash, 'hex'));
-}
+// （P3，2026-10-25 审计）hashField/verifyHash（无盐 SHA-256）已删除：全仓零调用，
+// 且与 utils/fieldHash.js 的加盐实现同名易混淆——登录查找键的哈希一律用 fieldHash。
 
 export default {
   encrypt,
@@ -339,6 +322,4 @@ export default {
   encryptKeyWithRSA,
   decryptKeyWithRSA,
   generateRSAKeyPair,
-  hashField,
-  verifyHash,
 };

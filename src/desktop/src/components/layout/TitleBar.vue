@@ -2,7 +2,20 @@
 import AppLogo from '@/components/AppLogo.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ClipboardList, Search, Sparkles, Sun, Moon, Bell, Minus, Square, Copy, X, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
+import {
+  ClipboardList,
+  Search,
+  Sparkles,
+  Sun,
+  Moon,
+  Bell,
+  Minus,
+  Square,
+  Copy,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from 'lucide-vue-next'
 import { useI18n } from '@/composables/useI18n'
 import { useTheme, resolvedMode } from '@/composables/useTheme'
 
@@ -59,13 +72,22 @@ onUnmounted(() => {
 })
 
 function winMinimize() {
-  if (isTauri) getCurrentWindow().minimize().catch((e) => console.warn('[TitleBar] minimize rejected:', e))
+  if (isTauri)
+    getCurrentWindow()
+      .minimize()
+      .catch((e) => console.warn('[TitleBar] minimize rejected:', e))
 }
 function winToggleMaximize() {
-  if (isTauri) getCurrentWindow().toggleMaximize().catch((e) => console.warn('[TitleBar] toggleMaximize rejected:', e))
+  if (isTauri)
+    getCurrentWindow()
+      .toggleMaximize()
+      .catch((e) => console.warn('[TitleBar] toggleMaximize rejected:', e))
 }
 function winClose() {
-  if (isTauri) getCurrentWindow().close().catch((e) => console.warn('[TitleBar] close rejected:', e))
+  if (isTauri)
+    getCurrentWindow()
+      .close()
+      .catch((e) => console.warn('[TitleBar] close rejected:', e))
 }
 
 const CRUMB_KEYS: Record<string, string> = {
@@ -133,7 +155,12 @@ const isDark = computed(() => resolvedMode.value === 'dark')
         <Sun v-if="isDark" :size="15" :stroke-width="1.8" />
         <Moon v-else :size="15" :stroke-width="1.8" />
       </button>
-      <button v-if="!minimal" class="tb-btn tb-bell" :title="t('nav_notifications')" @click="emit('navigate', 'notifications')">
+      <button
+        v-if="!minimal"
+        class="tb-btn tb-bell"
+        :title="t('nav_notifications')"
+        @click="emit('navigate', 'notifications')"
+      >
         <Bell :size="15" :stroke-width="1.8" />
         <i v-if="unreadCount && unreadCount > 0" class="tb-dot" />
       </button>
@@ -142,7 +169,11 @@ const isDark = computed(() => resolvedMode.value === 'dark')
         <button class="tb-btn tb-win" :title="t('win_minimize', '最小化')" @click="winMinimize">
           <Minus :size="14" :stroke-width="2" />
         </button>
-        <button class="tb-btn tb-win" :title="isMaximized ? t('win_restore', '还原') : t('win_maximize', '最大化')" @click="winToggleMaximize">
+        <button
+          class="tb-btn tb-win"
+          :title="isMaximized ? t('win_restore', '还原') : t('win_maximize', '最大化')"
+          @click="winToggleMaximize"
+        >
           <Copy v-if="isMaximized" :size="11" :stroke-width="2" />
           <Square v-else :size="11" :stroke-width="2" />
         </button>

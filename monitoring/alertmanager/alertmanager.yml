@@ -5,15 +5,13 @@
 # 需要经过本地转发服务 alertmanager-webhook-feishu 转换后再发给飞书。
 # 转发服务由 docker-compose.monitoring.yml 中的 feishu-webhook 服务提供。
 # 飞书机器人 Webhook / 签名密钥在 compose 的环境变量里配置。
+#
+# P3（2026-10-25 审计）：移除原 global 里的占位 SMTP 配置（smtp_auth_password
+# 写死 'YOUR_APP_PASSWORD'、Gmail smarthost 从未配置过）——告警实际只走飞书
+# webhook 链路；邮件接收器（email_configs）一并移除，避免"看起来会发邮件"
+# 的死配置误导排障。将来要启用邮件告警时，SMTP 凭据走 .env + 挂载模板注入。
 
-global:
-  # 邮件配置（需配置 SMTP）
-  smtp_smarthost: 'smtp.gmail.com:587'
-  smtp_from: 'clipsync-alert@clipchain.top'
-  smtp_auth_username: 'clipsync-alert@clipchain.top'
-  smtp_auth_password: 'YOUR_APP_PASSWORD'
-
-# 告警路由
+# 告警路由（P3：match: 为已弃用语法，改用 matchers，兼容 Alertmanager 0.22+）
 route:
   group_by: ['alertname', 'severity']
   group_wait: 10s
@@ -22,71 +20,39 @@ route:
   receiver: 'default-receiver'
   routes:
     # 严重告警 → 立即通知
-    - match:
-        severity: critical
+    - matchers:
+        - severity = "critical"
       receiver: 'critical-receiver'
       group_wait: 0s
 
     # 警告级告警 → 延迟通知
-    - match:
-        severity: warning
+    - matchers:
+        - severity = "warning"
       receiver: 'warning-receiver'
       group_wait: 30s
 
-# 接收器
+# 接收器（仅飞书链路）
 receivers:
   - name: 'default-receiver'
-    # 邮件通知
-    email_configs:
-      - to: 'ops-team@clipchain.top'
-        subject: '[ClipSync告警] {{ .GroupLabels.alertname }}'
-        body: |
-          {{ range .Alerts }}
-          - 告警: {{ .Annotations.summary }}
-            描述: {{ .Annotations.description }}
-            时间: {{ .StartsAt }}
-          {{ end }}
-    # 飞书群通知（经转发服务转换）
     webhook_configs:
       - url: 'http://feishu-webhook:8060'
         send_resolved: true
 
   - name: 'critical-receiver'
-    email_configs:
-      - to: 'ops-team@clipchain.top,oncall@clipchain.top'
-        subject: '🚨 [紧急] ClipSync告警: {{ .GroupLabels.alertname }}'
-        body: |
-          {{ range .Alerts }}
-          - 告警: {{ .Annotations.summary }}
-            描述: {{ .Annotations.description }}
-            时间: {{ .StartsAt }}
-          {{ end }}
-    # 飞书群通知（经转发服务转换）
     webhook_configs:
       - url: 'http://feishu-webhook:8060'
         send_resolved: true
 
   - name: 'warning-receiver'
-    email_configs:
-      - to: 'ops-team@clipchain.top'
-        subject: '⚠️ [警告] ClipSync告警: {{ .GroupLabels.alertname }}'
-        body: |
-          {{ range .Alerts }}
-          - 告警: {{ .Annotations.summary }}
-            描述: {{ .Annotations.description }}
-            时间: {{ .StartsAt }}
-          {{ end }}
-    # 飞书群通知（经转发服务转换）
     webhook_configs:
       - url: 'http://feishu-webhook:8060'
         send_resolved: true
 
-# 抑制规则（可选）
+# 抑制规则（可选）—— 同类告警，critical 抑制 warning（match→matchers 同步更新）
 inhibit_rules:
-  # 同类告警，critical 抑制 warning
-  - source_match:
-      severity: 'critical'
-    target_match:
-      severity: 'warning'
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"
     equal: ['alertname', 'instance']
 

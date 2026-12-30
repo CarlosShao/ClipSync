@@ -68,7 +68,9 @@ function contentPreview(item: ClipItem): string {
 }
 
 function buildContext(): string {
-  const lines: string[] = props.items.slice(0, MAX_ITEMS).map((item, i) => `#${i} [${item.type}] ${contentPreview(item)}`)
+  const lines: string[] = props.items
+    .slice(0, MAX_ITEMS)
+    .map((item, i) => `#${i} [${item.type}] ${contentPreview(item)}`)
   return lines.join('\n')
 }
 
@@ -116,7 +118,11 @@ function extractPlan(raw: string): OrgPlan | null {
   const tags: TagPlan[] = Array.isArray(parsed.tags)
     ? parsed.tags
         .filter((t: any) => t && typeof t.name === 'string' && t.name.trim())
-        .map((t: any) => ({ name: t.name.trim().slice(0, 50), color: validColor(t.color), refs: cleanRefs(t.itemRefs) }))
+        .map((t: any) => ({
+          name: t.name.trim().slice(0, 50),
+          color: validColor(t.color),
+          refs: cleanRefs(t.itemRefs),
+        }))
         .filter((t: TagPlan) => t.refs.length > 0)
     : []
   if (!groups.length && !tags.length) return null
@@ -348,7 +354,9 @@ async function applyPlan() {
           </button>
         </template>
         <template v-else>
-          <span class="fof-hint"><Info :size="12" />{{ tf('inline_ai_preview_only', '普通用户仅可查看建议，采纳执行需管理员') }}</span>
+          <span class="fof-hint"
+            ><Info :size="12" />{{ tf('inline_ai_preview_only', '普通用户仅可查看建议，采纳执行需管理员') }}</span
+          >
           <button type="button" class="pl-btn pl-btn--sm" @click="copySuggestion">
             <Copy :size="12" /><span>{{ tf('inline_ai_org_copy_list', '复制建议清单') }}</span>
           </button>

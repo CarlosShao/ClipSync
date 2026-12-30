@@ -120,7 +120,7 @@ beforeAll(async () => {
   );
   const { rows: others } = await pool.query(
     `INSERT INTO users (phone, nickname, password_hash, created_at, updated_at)
-     VALUES ($1, '无关用户', 'test_hash', NOW(), NOW())
+     VALUES ($1, '无关用户-' || substr(md5(random()::text),1,8), 'test_hash', NOW(), NOW())
      ON CONFLICT (phone) DO UPDATE SET nickname = EXCLUDED.nickname
      RETURNING id`,
     [OTHER_PHONE]

@@ -20,11 +20,7 @@ import {
 } from 'lucide-vue-next'
 import type { ContextUsage, ChatImage } from '@/api/ai'
 import { sha256DataUrl } from '@/utils/hash'
-import {
-  THINKING_STRENGTH_LABELS,
-  THINKING_STRENGTHS,
-  type ThinkingStrength,
-} from '@/utils/aiThinking'
+import { THINKING_STRENGTH_LABELS, THINKING_STRENGTHS, type ThinkingStrength } from '@/utils/aiThinking'
 
 /**
  * AiChatComposer — 聊天输入区（UI-C，由旧 AiChatInput 重构而来；UI-F 起为唯一输入组件）
@@ -424,9 +420,7 @@ defineExpose({ setDraft })
     <div v-if="pastedImages.length" class="ai-paste-previews">
       <div v-for="(img, idx) in pastedImages" :key="idx" class="ai-paste-thumb">
         <img :src="img.data" :alt="img.mime" />
-        <button class="ai-paste-remove" :title="t('ai_remove_image', '移除')" @click="removePastedImage(idx)">
-          ×
-        </button>
+        <button class="ai-paste-remove" :title="t('ai_remove_image', '移除')" @click="removePastedImage(idx)">×</button>
       </div>
     </div>
 
@@ -561,7 +555,8 @@ defineExpose({ setDraft })
                 :viewBox="`0 0 ${RING_SIZE} ${RING_SIZE}`"
               >
                 <circle class="ring-track" :cx="RING_CENTER" :cy="RING_CENTER" :r="RING_R" />
-                <circle class="ring-progress"
+                <circle
+                  class="ring-progress"
                   :cx="RING_CENTER"
                   :cy="RING_CENTER"
                   :r="RING_R"

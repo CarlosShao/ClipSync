@@ -191,24 +191,24 @@ defineExpose({ scrollToPos })
 <template>
   <div class="ai-msg-list-wrap">
     <div ref="scrollRef" class="ai-msg-list" @scroll="onScroll">
-    <!-- 顶部原子状态区（UI-C）：错误条 / 图片重复横幅；破坏性工具确认 Modal 由 AiChatPanel 统一管理 -->
-    <AiErrorBar v-if="error" :message="error" />
-    <AiDuplicateNotice v-if="duplicateNotice" :notice="duplicateNotice" @dismiss="emit('dismiss-duplicate')" />
-    <div v-if="messages.length === 0" class="ai-msg-empty">
-      {{ t('ai_chat_empty') }}
-    </div>
-    <AiMessage
-      v-for="(m, i) in messages"
-      :key="messageKey(m, i)"
-      :message="m"
-      :index="i"
-      :data-turn-index="rulerData.map[i]"
-      :is-streaming="isStreamingMessage(i)"
-      :is-latest="isLatestMessage(i)"
-      :confirm-tool="confirmTool ?? null"
-      :class="isLocateMarked(i) ? 'ai-msg-locate-mark' : undefined"
-      @reedit="(c: string, m: import('@/api/ai').ChatMessage) => emit('reedit', c, m)"
-    />
+      <!-- 顶部原子状态区（UI-C）：错误条 / 图片重复横幅；破坏性工具确认 Modal 由 AiChatPanel 统一管理 -->
+      <AiErrorBar v-if="error" :message="error" />
+      <AiDuplicateNotice v-if="duplicateNotice" :notice="duplicateNotice" @dismiss="emit('dismiss-duplicate')" />
+      <div v-if="messages.length === 0" class="ai-msg-empty">
+        {{ t('ai_chat_empty') }}
+      </div>
+      <AiMessage
+        v-for="(m, i) in messages"
+        :key="messageKey(m, i)"
+        :message="m"
+        :index="i"
+        :data-turn-index="rulerData.map[i]"
+        :is-streaming="isStreamingMessage(i)"
+        :is-latest="isLatestMessage(i)"
+        :confirm-tool="confirmTool ?? null"
+        :class="isLocateMarked(i) ? 'ai-msg-locate-mark' : undefined"
+        @reedit="(c: string, m: import('@/api/ai').ChatMessage) => emit('reedit', c, m)"
+      />
     </div>
     <!-- 右侧竖直刻度尺（方案 A）：每条消息一个刻度，鼠标靠近时刻度伸长，点击跳转 -->
     <FxConversationRuler

@@ -50,7 +50,9 @@ export async function getCsrfToken(): Promise<string | null> {
       headers: { Authorization: `Bearer ${config.config.token}` },
     })
     const data = await res.json()
-    csrfToken = data.token || null
+    // P3（2026-10-25 审计）：服务端 GET /api/csrf-token 返回 { csrfToken, expiresIn }，
+    // 原读 data.token 恒 undefined → 预热从未真正生效（Bearer 豁免下无实害，白付一次往返）
+    csrfToken = typeof data?.csrfToken === 'string' ? data.csrfToken : null
     csrfExpiresAt = Date.now() + 300_000 // 缓存 5 分钟，减少 ~50% 的请求量（之前 4.5s）
     if (csrfToken) {
       try {
@@ -299,7 +301,12 @@ export async function api<T = any>(
   }
 
   // 重试耗尽（429 仍受限）
-  return { ok: false, status: 429, error: 'Too many requests after retries, please wait and try again.', retryAfter: lastRetryAfter }
+  return {
+    ok: false,
+    status: 429,
+    error: 'Too many requests after retries, please wait and try again.',
+    retryAfter: lastRetryAfter,
+  }
 }
 
 /**

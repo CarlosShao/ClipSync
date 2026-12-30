@@ -161,8 +161,7 @@ describe('pptxSlideTextLines —— PPTX 文本提取（命中点 11 的 produce
   })
 
   it('正常 slide：按文档顺序提取非空文本行', () => {
-    const xml =
-      '<p><a:t>标题</a:t></p><a:tbl><a:t>第一行</a:t><a:t>   </a:t><a:t>第二行</a:t><a:t>tail</a:t></a:tbl>'
+    const xml = '<p><a:t>标题</a:t></p><a:tbl><a:t>第一行</a:t><a:t>   </a:t><a:t>第二行</a:t><a:t>tail</a:t></a:tbl>'
     expect(pptxSlideTextLines(xml)).toEqual(['标题', '第一行', '第二行', 'tail'])
   })
 

@@ -40,7 +40,9 @@ function stubFetch() {
       const url = String(input)
       calls.push({ url, init: init ?? {} })
       if (url.includes('/api/csrf-token')) {
-        return new Response(JSON.stringify({ token: 'csrf-1' }), { status: 200 })
+        // 契约对齐（2026-10-25 审计 P3）：服务端返回 { csrfToken, expiresIn }，
+        // client.ts 此前误读 data.token 恒 undefined
+        return new Response(JSON.stringify({ csrfToken: 'csrf-1', expiresIn: 300 }), { status: 200 })
       }
       if (url.includes('/api/ai/chat') || url.includes('/api/ai/refactor-prompt')) {
         return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', {

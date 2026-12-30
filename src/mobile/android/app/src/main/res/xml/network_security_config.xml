@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  2026-10-25 审计 P2-11：network security config。
+  原 AndroidManifest 全局 usesCleartextTraffic="true" 使 release 包也允许任意明文 HTTP
+  （MITM 面）。release 用本文件：禁止一切明文（cleartextTrafficPermitted=false）。
+  debug 构建由 src/debug/res/xml/ 同名资源文件整体覆盖（放行明文 + 用户 CA，便于
+  http://10.0.2.2:3001 联调与抓包）——debug-overrides 只作用于 trust-anchors，
+  管不了明文许可，故必须用源集覆盖而非 debug-overrides。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

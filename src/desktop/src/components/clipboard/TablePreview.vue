@@ -37,9 +37,7 @@ const delimiterText = computed(() => {
         </tbody>
       </table>
     </div>
-    <div class="table-preview-meta">
-      {{ dimensionText }} · {{ delimiterText }}
-    </div>
+    <div class="table-preview-meta">{{ dimensionText }} · {{ delimiterText }}</div>
   </div>
   <span v-else class="fallback-text">{{ content }}</span>
 </template>

@@ -106,9 +106,7 @@ const rows = computed<Row[]>(() =>
 const toggleSaving = computed(() => rows.value.reduce((max, r) => Math.max(max, r.saving), 0))
 
 /** 升级语境（有生效中的付费订阅）才提折抵；Free 用户首次订阅无残值可折 */
-const showProrationHint = computed(
-  () => Boolean(current.value.paidActive) && rows.value.some((r) => r.actionable),
-)
+const showProrationHint = computed(() => Boolean(current.value.paidActive) && rows.value.some((r) => r.actionable))
 
 function onCta(row: Row) {
   if (!row.plan) {
@@ -130,12 +128,7 @@ function cardClass(row: Row) {
 
 <template>
   <div class="plan-cards">
-    <BillingCycleToggle
-      v-if="showCycleToggle"
-      v-model="cycle"
-      :savings-pct="toggleSaving"
-      :disabled="loading"
-    />
+    <BillingCycleToggle v-if="showCycleToggle" v-model="cycle" :savings-pct="toggleSaving" :disabled="loading" />
     <div class="pc-grid">
       <div v-for="row in rows" :key="row.key" class="pc-card" :class="cardClass(row)">
         <div v-if="row.key === popularKey && row.actionable" class="pc-tag">{{ t('price_popular') }}</div>
@@ -150,9 +143,7 @@ function cardClass(row: Row) {
           </template>
         </div>
         <div v-if="showFeatures" class="pc-feats">
-          <template v-for="feat in PLAN_FEATURE_KEYS[row.key]" :key="feat">
-            ✓ {{ t(feat) }}<br />
-          </template>
+          <template v-for="feat in PLAN_FEATURE_KEYS[row.key]" :key="feat"> ✓ {{ t(feat) }}<br /> </template>
         </div>
         <Button
           class="pc-cta"

@@ -53,7 +53,11 @@ export function verifyToken(secret, token, window = 1, timeStep = 30, digits = 6
   const forTime = Date.now();
   for (let errorWindow = -window; errorWindow <= window; errorWindow++) {
     const counter = Math.floor((forTime + errorWindow * timeStep * 1000) / 1000 / timeStep);
-    if (tokenForCounter(secret, counter, digits) === cleaned) return true;
+    const expected = tokenForCounter(secret, counter, digits);
+    // P3（2026-10-25 审计）：常数时间比较，消除逐位短路比较的时序侧信道
+    if (expected.length === cleaned.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(cleaned))) {
+      return true;
+    }
   }
   return false;
 }

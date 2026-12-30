@@ -21,8 +21,6 @@ import { requestLogger, errorLogger, logger } from './utils/logger.js';
 import { requestId } from './middleware/request-id.js';
 import authRoutes from './routes/auth.js';
 import authVerifyRoutes from './routes/auth-verify.js';
-import authPasswordRoutes from './routes/auth-password.js';
-import authProfileRoutes from './routes/auth-profile.js';
 import authSessionRoutes from './routes/auth-session.js';
 import twoFactorRoutes from './routes/two-factor.js';
 // 089：第三方登录（GitHub / Microsoft 设备码流）
@@ -405,9 +403,9 @@ app.get('/api/metrics/prometheus', metricsAuth, (req, res) => {
 // API Routes（全局速率限制）
 // ============================================
 app.use('/api/auth', authRoutes);
+// 2026-10-25 复审：auth-password.js / auth-profile.js 整文件为被 auth.js 先挂载遮蔽的死路由
+// （两者全部路径与 auth.js 重复且实现漂移，如 /reactivate 竟未挂 authenticateToken），已删除。
 app.use('/api/auth', authVerifyRoutes);
-app.use('/api/auth', authPasswordRoutes);
-app.use('/api/auth', authProfileRoutes);
 app.use('/api/auth', authSessionRoutes);
 app.use('/api/auth', authRefreshRoutes);
 app.use('/api/auth', twoFactorRoutes);
@@ -784,6 +782,16 @@ if (!isClusteredPrimary) {
 async function gracefulShutdown(signal) {
   logger.info(`${signal} received. Shutting down gracefully...`);
 
+  // P3（2026-10-25 审计）：强制退出保险必须最先注册——原实现把 setTimeout 写在
+  // 函数末尾 process.exit(0) 之后，永远执行不到；若下方任一 await（如 pool.end）
+  // 挂起，进程将永久无法退出。现在：10 秒内正常路径自己退出并 clearTimeout；
+  // 超时则强杀，保证 SIGTERM/SIGINT 总能在有限时间内完成关停。
+  const forceExitTimer = setTimeout(() => {
+    logger.error('Forced shutdown after timeout');
+    process.exit(1);
+  }, 10000);
+  forceExitTimer.unref?.(); // 不阻止正常退出路径的 event loop 收束
+
   // 集群模式：主进程先终止所有 worker（P4），worker 各自执行优雅退出
   if (cluster.isPrimary) {
     for (const id in cluster.workers) {
@@ -843,13 +851,8 @@ async function gracefulShutdown(signal) {
   }
 
   logger.info('Graceful shutdown complete, exiting...');
+  clearTimeout(forceExitTimer);
   process.exit(0);
-
-  // 强制退出（10秒超时）
-  setTimeout(() => {
-    logger.error('Forced shutdown after timeout');
-    process.exit(1);
-  }, 10000);
 }
 
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));

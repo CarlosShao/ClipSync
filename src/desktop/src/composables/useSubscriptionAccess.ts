@@ -64,9 +64,7 @@ export function normalizeFeatureLabels(raw: unknown): string[] {
     }
   }
   if (!Array.isArray(arr)) return []
-  return arr
-    .map((f: any) => (typeof f === 'string' ? f : String(f?.label ?? f?.name ?? '')))
-    .filter(Boolean)
+  return arr.map((f: any) => (typeof f === 'string' ? f : String(f?.label ?? f?.name ?? ''))).filter(Boolean)
 }
 
 // 档位序按 priceMonthly 比较是本模块的唯一口径；按名字排序只用于
@@ -77,7 +75,12 @@ export const TOP_TIER_RANK = NAME_TIER_ORDER.enterprise
 
 /** 按套餐名的档位序：未知/空套餐按 Free(0) 处理，与 useMenuAccess 口径一致 */
 export function tierRankByName(name: string | null | undefined): number {
-  const v = NAME_TIER_ORDER[String(name ?? '').trim().toLowerCase()]
+  const v =
+    NAME_TIER_ORDER[
+      String(name ?? '')
+        .trim()
+        .toLowerCase()
+    ]
   return typeof v === 'number' ? v : 0
 }
 
@@ -121,8 +124,12 @@ export function resolvePlanChoice(
   curPrice: number | null,
 ): PlanChoice {
   if (!candidate) return 'unavailable'
-  const cName = String(candidate.name || '').trim().toLowerCase()
-  const uName = String(current?.planName || '').trim().toLowerCase()
+  const cName = String(candidate.name || '')
+    .trim()
+    .toLowerCase()
+  const uName = String(current?.planName || '')
+    .trim()
+    .toLowerCase()
   if (uName && cName === uName) return 'current'
   const candPrice = candidate.priceMonthly
   if (curPrice === null) return uName === 'free' || !uName ? 'subscribe' : 'upgrade'
@@ -262,9 +269,16 @@ export function currentMonthlyPrice(
   plans: PricingPlan[],
   current: CurrentSubscription | null | undefined,
 ): number | null {
-  const name = String(current?.planName || '').trim().toLowerCase()
+  const name = String(current?.planName || '')
+    .trim()
+    .toLowerCase()
   if (!name) return null
-  const hit = plans.find((p) => String(p.name || '').trim().toLowerCase() === name)
+  const hit = plans.find(
+    (p) =>
+      String(p.name || '')
+        .trim()
+        .toLowerCase() === name,
+  )
   return hit ? hit.priceMonthly : null
 }
 

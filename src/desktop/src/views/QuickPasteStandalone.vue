@@ -83,10 +83,15 @@ function focusSearch() {
     const ok = await clip.refresh()
     // 一次拉取偶发不落请求/失败时自动补一发，避免"第二次打开列表是旧的，
     // 要等几秒或点一下输入框才出现新数据"
-    if (!ok) setTimeout(() => { clip.refresh().catch(() => {}) }, 1200)
+    if (!ok)
+      setTimeout(() => {
+        clip.refresh().catch(() => {})
+      }, 1200)
   } catch (e) {
     console.warn('[QP] activate refresh failed:', e)
-    setTimeout(() => { clip.refresh().catch(() => {}) }, 1200)
+    setTimeout(() => {
+      clip.refresh().catch(() => {})
+    }, 1200)
   }
   prediction.load()
 }

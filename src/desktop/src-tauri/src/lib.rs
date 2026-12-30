@@ -95,7 +95,7 @@ fn persist_config(app: &tauri::AppHandle, cfg: &AppConfig) {
 /// Persist whatever is currently in the in-memory AppState.
 fn persist_state_config(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
-        let cfg = state.config.lock().unwrap().clone();
+        let cfg = state.config.lock().unwrap_or_else(|e| e.into_inner()).clone();
         persist_config(app, &cfg);
     }
 }
@@ -165,7 +165,7 @@ fn ensure_window_visible(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow>
 
 #[tauri::command]
 fn get_config(state: tauri::State<AppState>) -> AppConfig {
-    state.config.lock().unwrap().clone()
+    state.config.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 #[tauri::command]
@@ -176,7 +176,7 @@ fn update_config(app: tauri::AppHandle, state: tauri::State<AppState>, config: A
     // 一次"保存快捷键"就会把登录态抹成 None → 用户被静默登出。
     // 清除登录态请走专用命令 clear_auth（前端 logout 调用）。
     {
-        let mut cfg = state.config.lock().unwrap();
+        let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
         // E2（2026-10-04 审计）：release 构建**禁止运行时修改后端地址**——否则本机任意进程
         // 可经 IPC 把客户端指向伪造/明文服务器。仅当现值非法（非 https）时自愈回内置默认。
         // dev 构建保持原行为（可改），便于"本地界面 + 生产后端"联调。
@@ -198,7 +198,7 @@ fn update_config(app: tauri::AppHandle, state: tauri::State<AppState>, config: A
 #[tauri::command]
 fn clear_auth(app: tauri::AppHandle, state: tauri::State<AppState>) {
     {
-        let mut cfg = state.config.lock().unwrap();
+        let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
         cfg.token = None;
         cfg.device_id = None;
         cfg.user_id = None;
@@ -1361,7 +1361,7 @@ async fn login(
     phone: String,
     code: String,
 ) -> Result<serde_json::Value, String> {
-    let server_url = state.config.lock().unwrap().server_url.clone();
+    let server_url = state.config.lock().unwrap_or_else(|e| e.into_inner()).server_url.clone();
     if server_url.trim().is_empty() {
         return Err("服务器地址未配置，请先在设置中填写服务器地址".to_string());
     }
@@ -1375,7 +1375,7 @@ async fn login(
     let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
     if let Some(token) = body.get("token").and_then(|t| t.as_str()) {
         {
-            let mut cfg = state.config.lock().unwrap();
+            let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
             cfg.token = Some(token.to_string());
             if let Some(user) = body.get("user") {
                 cfg.user_id = user.get("id").and_then(|id| id.as_str()).map(|s| s.to_string());
@@ -1596,7 +1596,7 @@ fn set_global_shortcuts(
                 register_with_fallback(&handle, qp, &fallbacks, |app_h, _shortcut, _event| {
                     // Debounce key-repeat
                     if let Some(s) = app_h.try_state::<AppState>() {
-                        let mut last = s.last_qp_toggle.lock().unwrap();
+                        let mut last = s.last_qp_toggle.lock().unwrap_or_else(|e| e.into_inner());
                         if last.elapsed() < std::time::Duration::from_millis(300) { return; }
                         *last = Instant::now();
                     }
@@ -1614,7 +1614,7 @@ fn set_global_shortcuts(
                 register_with_fallback(&handle, tw, &fallbacks, |app_h, _shortcut, _event| {
                     // Debounce: ignore OS key-repeat AND potential key-up events (500ms covers long holds)
                     let should_fire = if let Some(s) = app_h.try_state::<AppState>() {
-                        let mut last = s.last_tw_toggle.lock().unwrap();
+                        let mut last = s.last_tw_toggle.lock().unwrap_or_else(|e| e.into_inner());
                         if last.elapsed() < std::time::Duration::from_millis(500) {
                             debug!("[setGS:tw] DEBOUNCED ({}ms ago)", last.elapsed().as_millis());
                             false
@@ -1640,7 +1640,7 @@ fn set_global_shortcuts(
                 "toggleAiPanel".to_string(),
                 register_with_fallback(&handle, ai, &fallbacks, |app_h, _shortcut, _event| {
                     let should_fire = if let Some(s) = app_h.try_state::<AppState>() {
-                        let mut last = s.last_ai_toggle.lock().unwrap();
+                        let mut last = s.last_ai_toggle.lock().unwrap_or_else(|e| e.into_inner());
                         if last.elapsed() < std::time::Duration::from_millis(500) {
                             false
                         } else {
@@ -1662,7 +1662,7 @@ fn set_global_shortcuts(
 
         // Persist to config（保存用户"期望"的键位；实际生效键位以返回值回传前端）
         if let Some(state) = app.try_state::<AppState>() {
-            let mut cfg = state.config.lock().unwrap();
+            let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
             cfg.quick_paste_shortcut = shortcuts.get("quickPaste").cloned();
             cfg.toggle_window_shortcut = shortcuts.get("toggleWindow").cloned();
             cfg.toggle_ai_panel_shortcut = shortcuts.get("toggleAiPanel").cloned();
@@ -1844,7 +1844,7 @@ async fn send_verification_code(
     state: tauri::State<'_, AppState>,
     phone: String,
 ) -> Result<serde_json::Value, String> {
-    let server_url = state.config.lock().unwrap().server_url.clone();
+    let server_url = state.config.lock().unwrap_or_else(|e| e.into_inner()).server_url.clone();
     if server_url.trim().is_empty() {
         return Err("服务器地址未配置，请先在设置中填写服务器地址".to_string());
     }
@@ -2287,7 +2287,7 @@ pub fn run() {
             let persisted = load_persisted_config(app.handle());
             {
                 let st = app.state::<AppState>();
-                let mut cfg = st.config.lock().unwrap();
+                let mut cfg = st.config.lock().unwrap_or_else(|e| e.into_inner());
                 *cfg = persisted.clone();
             }
             if persisted.server_url.trim().is_empty() {
@@ -2320,7 +2320,7 @@ pub fn run() {
             #[cfg(not(mobile))]
             {
                 let handle = app.handle().clone();
-                let cfg = app.state::<AppState>().config.lock().unwrap().clone();
+                let cfg = app.state::<AppState>().config.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
                 // 先卸载所有已有快捷键
                 let _ = handle.global_shortcut().unregister_all();
@@ -2344,7 +2344,7 @@ pub fn run() {
                     // Debounce: ignore OS key-repeat within 300ms
                     {
                         let should_fire = if let Some(s) = app.try_state::<AppState>() {
-                            let mut last = s.last_qp_toggle.lock().unwrap();
+                            let mut last = s.last_qp_toggle.lock().unwrap_or_else(|e| e.into_inner());
                             if last.elapsed() < std::time::Duration::from_millis(300) { false }
                             else { *last = Instant::now(); true }
                         } else { false };
@@ -2361,7 +2361,7 @@ pub fn run() {
                     // Debounce: ignore OS key-repeat AND potential key-up events (500ms covers long holds)
                     {
                         let should_fire = if let Some(s) = app.try_state::<AppState>() {
-                            let mut last = s.last_tw_toggle.lock().unwrap();
+                            let mut last = s.last_tw_toggle.lock().unwrap_or_else(|e| e.into_inner());
                             if last.elapsed() < std::time::Duration::from_millis(500) {
                                 debug!("[GlobalShortcut:tw] DEBOUNCED ({}ms ago)", last.elapsed().as_millis());
                                 false
@@ -2390,7 +2390,7 @@ pub fn run() {
                 let ai_fallbacks: Vec<&str> = vec!["Ctrl+Shift+A", "Ctrl+Alt+A", "Alt+Shift+A"];
                 let ai_report = register_with_fallback(&handle, &ai_str, &ai_fallbacks, |app, _shortcut, _event| {
                     let should_fire = if let Some(s) = app.try_state::<AppState>() {
-                        let mut last = s.last_ai_toggle.lock().unwrap();
+                        let mut last = s.last_ai_toggle.lock().unwrap_or_else(|e| e.into_inner());
                         if last.elapsed() < std::time::Duration::from_millis(500) {
                             false
                         } else {

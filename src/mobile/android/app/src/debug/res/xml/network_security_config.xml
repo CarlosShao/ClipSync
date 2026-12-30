@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  2026-10-25 复审补充：debug 源集覆盖版 network security config。
+  原以为 main 配置里的 <debug-overrides> 能放行明文——官方文档明确 debug-overrides
+  只作用于 trust-anchors（用户 CA），cleartextTrafficPermitted 必须在 base-config /
+  domain-config 声明。因此 debug 构建连 http://10.0.2.2:3001 会被 main 的
+  base-config=false 拦掉（CleartextNotPermitted）。
+  解法：debug 源集的同名资源文件在 debug 构建时覆盖 main——整体放行明文 + 用户 CA，
+  release 构建仍用 main 的严格配置。AndroidManifest 的
+  networkSecurityConfig 指向不变。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <!-- 调试包信任用户安装的 CA（Charles/Proxyman 抓包联调） -->
+            <certificates src="user" />
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

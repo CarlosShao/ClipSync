@@ -301,7 +301,7 @@ function clearSearch() {
         active-text-color="var(--accent)"
         :items="chipItems"
         :value="activeFilter"
-        :aria-label="t('filter_label', '筛选') "
+        :aria-label="t('filter_label', '筛选')"
         @change="(v: string) => clip.setFilter(v as ClipboardFilter)"
       />
 

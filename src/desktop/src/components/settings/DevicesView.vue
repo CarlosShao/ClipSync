@@ -11,7 +11,20 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { useDevice } from '@/composables/useDevice'
 import { useSonner } from '@/composables/useSonner'
-import { Monitor, Smartphone, Globe, Trash2, QrCode, Plus, AlertTriangle, RefreshCw, ShieldCheck, ArrowDown, ArrowUp, Sparkles } from 'lucide-vue-next'
+import {
+  Monitor,
+  Smartphone,
+  Globe,
+  Trash2,
+  QrCode,
+  Plus,
+  AlertTriangle,
+  RefreshCw,
+  ShieldCheck,
+  ArrowDown,
+  ArrowUp,
+  Sparkles,
+} from 'lucide-vue-next'
 import Button from '@/components/ui/button/Button.vue'
 import { useSyncLog } from '@/composables/useSyncLog'
 import InlineAiCard from '@/components/ai/InlineAiCard.vue'
@@ -76,7 +89,10 @@ function buildDiagContext(): string {
   const lines =
     syncLog.events.value
       .slice(0, 10)
-      .map((e) => `${e.dir === 'down' ? '↓' : '↑'} ${e.kind}${e.size ? ' · ' + e.size : ''} · ${e.source} · ${logAgo(e.ts)}`)
+      .map(
+        (e) =>
+          `${e.dir === 'down' ? '↓' : '↑'} ${e.kind}${e.size ? ' · ' + e.size : ''} · ${e.source} · ${logAgo(e.ts)}`,
+      )
       .join('\n') || t('dev_synclog_empty', '暂无同步记录')
   // 上下文里的标签也按界面语言取（否则英文界面下这段中文会把模型输出带回中文）
   return (
@@ -133,7 +149,11 @@ async function handleDelete(id: string, name: string) {
   <div class="dev-page">
     <div class="page">
       <div class="page-head">
-        <FxPageHeader eyebrow="Device Mesh" :title="t('nav_devices')" :subtitle="tf('page_sub_dev', '局域网端到端加密同步 · 配对即信任')" />
+        <FxPageHeader
+          eyebrow="Device Mesh"
+          :title="t('nav_devices')"
+          :subtitle="tf('page_sub_dev', '局域网端到端加密同步 · 配对即信任')"
+        />
         <div class="page-acts">
           <button
             v-if="props.aiEnabled"
@@ -148,13 +168,7 @@ async function handleDelete(id: string, name: string) {
             <QrCode :size="14" /><span>{{ t('pair_scan') }}</span>
           </button>
           <!-- fx/StarBorder：同模板库/剪贴板主 CTA 的绕边流光 -->
-          <StarBorder
-            as="div"
-            custom-class="dev-cta-border"
-            :color="CTA_GLOW"
-            speed="5s"
-            :thickness="2"
-          >
+          <StarBorder as="div" custom-class="dev-cta-border" :color="CTA_GLOW" speed="5s" :thickness="2">
             <button type="button" class="pl-btn pl-btn--acc" @click="emit('open-modal', 'pair-generate')">
               <Plus :size="14" /><span>{{ t('pair_generate') }}</span>
             </button>
@@ -182,12 +196,16 @@ async function handleDelete(id: string, name: string) {
       <div class="clip-stats clip-stats--3 reveal-stagger">
         <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
           <span class="clip-stat-k">{{ t('dev_stat_online', '在线设备') }}</span>
-          <span class="clip-stat-v">{{ onlineCount }}<em>{{ t('dev_count_unit', '台') }}</em></span>
+          <span class="clip-stat-v"
+            >{{ onlineCount }}<em>{{ t('dev_count_unit', '台') }}</em></span
+          >
           <span class="clip-stat-d">{{ t('dev_stat_online_d', '心跳正常') }}</span>
         </FxSpotlightCard>
         <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
           <span class="clip-stat-k">{{ t('dev_stat_total', '总设备') }}</span>
-          <span class="clip-stat-v">{{ deviceList.length }}<em>{{ t('dev_count_unit', '台') }}</em></span>
+          <span class="clip-stat-v"
+            >{{ deviceList.length }}<em>{{ t('dev_count_unit', '台') }}</em></span
+          >
           <span class="clip-stat-d">{{ t('dev_stat_total_d', '含离线设备') }}</span>
         </FxSpotlightCard>
         <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT">
@@ -240,8 +258,8 @@ async function handleDelete(id: string, name: string) {
             <div
               v-for="d in deviceList"
               :key="d.id"
-              :data-ring-key="d.id"
               v-fx-reveal
+              :data-ring-key="d.id"
               class="clip-item dev-row"
               @mouseenter="hoveredDeviceKey = d.id"
             >
@@ -258,7 +276,12 @@ async function handleDelete(id: string, name: string) {
               <span class="badge" :class="d.online ? 'b-ok' : 'b-gray'">
                 {{ d.online ? t('dev_online') : t('dev_offline') }}
               </span>
-              <button type="button" class="pl-icon-btn dev-del" :title="t('delete_btn')" @click="handleDelete(d.id, d.name)">
+              <button
+                type="button"
+                class="pl-icon-btn dev-del"
+                :title="t('delete_btn')"
+                @click="handleDelete(d.id, d.name)"
+              >
                 <Trash2 :size="14" />
               </button>
             </div>
@@ -270,12 +293,20 @@ async function handleDelete(id: string, name: string) {
       <div class="panel dev-synclog">
         <div class="panel-head">
           <span class="panel-title">{{ t('dev_synclog_title', '同步日志') }}</span>
-          <span class="dev-count-hint">{{ tf('dev_synclog_hint', '最近 {n} 条 · 仅本机可见', { n: syncLog.events.value.length }) }}</span>
+          <span class="dev-count-hint">{{
+            tf('dev_synclog_hint', '最近 {n} 条 · 仅本机可见', { n: syncLog.events.value.length })
+          }}</span>
         </div>
         <div class="panel-body">
-          <div v-if="syncLog.events.value.length === 0" class="dev-synclog-empty">{{ t('dev_synclog_empty', '暂无同步记录，复制内容后这里会显示收发流水') }}</div>
+          <div v-if="syncLog.events.value.length === 0" class="dev-synclog-empty">
+            {{ t('dev_synclog_empty', '暂无同步记录，复制内容后这里会显示收发流水') }}
+          </div>
           <div v-for="(e, i) in syncLog.events.value" :key="e.ts + '-' + i" class="dev-synclog-row">
-            <component :is="e.dir === 'down' ? ArrowDown : ArrowUp" :size="13" :class="e.dir === 'down' ? 'down' : 'up'" />
+            <component
+              :is="e.dir === 'down' ? ArrowDown : ArrowUp"
+              :size="13"
+              :class="e.dir === 'down' ? 'down' : 'up'"
+            />
             <span class="dev-synclog-kind">{{ e.kind }}</span>
             <span v-if="e.size" class="dev-synclog-size">{{ e.size }}</span>
             <span class="dev-synclog-src">{{ e.source }}</span>

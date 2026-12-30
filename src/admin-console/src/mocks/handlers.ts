@@ -1992,19 +1992,21 @@ const aiProvidersHandlers = [
       changed.push('enabled');
     }
     if (body.name !== undefined) {
-      const name = String(body.name).trim();
+      // lint（P2-12）：body.name 声明类型可能是对象——先判原始类型再转字符串，
+      // 避免 [object Object] 静默入库（mock 层与真实后端校验口径对齐）
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
       if (!name) return fail(400, 40002, '供应商名称不能为空');
       provider.name = name;
       changed.push('name');
     }
     if (body.model !== undefined) {
-      const model = String(body.model).trim();
+      const model = typeof body.model === 'string' ? body.model.trim() : '';
       if (!model) return fail(400, 40002, '模型标识不能为空');
       provider.model = model;
       changed.push('model');
     }
     if (body.base_url !== undefined) {
-      provider.base_url = String(body.base_url).trim();
+      provider.base_url = typeof body.base_url === 'string' ? body.base_url.trim() : '';
       changed.push('base_url');
     }
     if (changed.length === 0) return fail(400, 40002, '没有需要更新的字段');
@@ -2130,7 +2132,8 @@ const releasesHandlers = [
     }
     const changed: string[] = [];
     if (body.name !== undefined) {
-      release.name = String(body.name).trim();
+      // lint（P2-12）：同上，先判原始类型防 [object Object] 静默入库
+      release.name = typeof body.name === 'string' ? body.name.trim() : '';
       changed.push('name');
     }
     if (body.release_date !== undefined) {
@@ -2138,7 +2141,7 @@ const releasesHandlers = [
       changed.push('release_date');
     }
     if (body.notes !== undefined) {
-      release.notes = String(body.notes);
+      release.notes = typeof body.notes === 'string' ? body.notes : '';
       changed.push('notes');
     }
     if (body.platforms !== undefined) {

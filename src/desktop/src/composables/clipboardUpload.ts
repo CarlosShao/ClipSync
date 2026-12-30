@@ -6,13 +6,30 @@ import { useSonner } from '@/composables/useSonner'
 import { enqueue } from '@/utils/offlineQueue'
 import { logger } from '@/utils/logger'
 import { CHUNK_SIZE, chunkedUpload } from '@/utils/chunkedUpload'
-import { items, recentUploadHashes, HASH_TTL, totalItems, mainTotalItems, currentView, markRecentArrival, type ClipItem } from './clipboardState'
+import {
+  items,
+  recentUploadHashes,
+  HASH_TTL,
+  totalItems,
+  mainTotalItems,
+  currentView,
+  markRecentArrival,
+  type ClipItem,
+} from './clipboardState'
 import { cacheContent } from './clipboardCache'
 import { trimToMaxHistory } from './clipboardLoad'
 import { useConfigStore } from '@/stores/configStore'
 import { usePlanLimits } from '@/composables/usePlanLimits'
 import { handleQuotaResponse } from './useUploadLimitNotice'
-import { e2eEnabled, tryEncryptText, tryEncryptBytes, e2eEnsureKeypair, E2E_FILE_MAX_BYTES, E2E_PREVIEW_PLACEHOLDER, type E2eUploadPayload } from '@/utils/e2eCrypto'
+import {
+  e2eEnabled,
+  tryEncryptText,
+  tryEncryptBytes,
+  e2eEnsureKeypair,
+  E2E_FILE_MAX_BYTES,
+  E2E_PREVIEW_PLACEHOLDER,
+  type E2eUploadPayload,
+} from '@/utils/e2eCrypto'
 
 const { t, tf } = useI18n()
 const toast = useSonner()
@@ -853,7 +870,10 @@ export async function uploadFileToServer(payload: string) {
       removeOptimistic()
       for (const f of probes) {
         if (f.size > E2E_FILE_MAX_BYTES) {
-          toast.show(`${f.name}: ${tf('e2e_file_too_large_fallback', '文件超过端到端加密大小上限，已按明文发送')}`, 'warning')
+          toast.show(
+            `${f.name}: ${tf('e2e_file_too_large_fallback', '文件超过端到端加密大小上限，已按明文发送')}`,
+            'warning',
+          )
           await chunkedFileUpload(f, deviceId, isArchiveView, null)
           continue
         }

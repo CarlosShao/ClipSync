@@ -164,7 +164,7 @@ describe('GET /api/invoices/:id —— 账单详情（G3）', () => {
     const { invoiceId } = await seedInvoice({ invoiceNo: 'INV-G3-0002' });
     const { rows: others } = await pool.query(
       `INSERT INTO users (phone, nickname, password_hash, created_at, updated_at)
-       VALUES ('+86test-invoice2', '无关用户', 'test_hash', NOW(), NOW())
+       VALUES ('+86test-invoice2', '无关用户-' || substr(md5(random()::text),1,8), 'test_hash', NOW(), NOW())
        ON CONFLICT (phone) DO UPDATE SET nickname = EXCLUDED.nickname
        RETURNING id`
     );

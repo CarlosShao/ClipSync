@@ -323,40 +323,118 @@ describe('S1-5 限流键按身份分桶', () => {
 // ============================================
 // 修复 4：登录不再按昵称/邮箱自动搬移他人数据
 // ============================================
-describe('S0-4 登录不自动合并同昵称账号', () => {
+describe('S0-4 登录不自动合并同标识账号', () => {
+  // 迁移 092（2026-10-25 审计 P2-5）后昵称全局唯一（lower(nickname) 部分唯一索引），
+  // 「同昵称双账号」在 DB 层已不可能——原攻击面直接消除。
+  // identity-merge 的残余攻击面（同 email，注册查重之外直插库的场景）仍需验证不被合并。
   const nickname = `s0merge${stamp}`.slice(0, 20);
+  const email = `s0merge-${stamp}@test.local`;
 
-  it('攻击者用同昵称登录后，受害者数据与账号均未被搬走', async () => {
-    const victimId = await createAccount({ phone: phone('04'), nickname });
-    const attackerId = await createAccount({
-      phone: phone('05'),
-      nickname,
-      password: 'AttackerPass1!',
-    });
-    const { rows } = await pool.query(
-      `INSERT INTO clipboard_items (user_id, content_type, content_encrypted, content_preview, content_size, metadata, created_at, updated_at)
-       VALUES ($1, 'text', 'victim-secret', 'victim-secret', 13, '{}'::jsonb, NOW(), NOW()) RETURNING id`,
-      [victimId]
-    );
-    const clipId = rows[0].id;
+  it('同昵称的第二个账号在 DB 层被唯一索引拒绝（迁移 092）', async () => {
+    await createAccount({ phone: phone('04'), nickname });
+    await expect(
+      createAccount({ phone: phone('05'), nickname, password: 'AttackerPass1!' })
+    ).rejects.toThrow(/idx_users_nickname_lower_unique|duplicate key/i);
+  });
+
+  it('同 email 的第二个账号同样被既有唯一索引拒绝（identity-merge 两个匹配面均封死）', async () => {
+    await createAccount({ phone: phone('06'), email, nickname: `${nickname}-v` });
+    await expect(
+      createAccount({ phone: phone('07'), email, nickname: `${nickname}-a`, password: 'AttackerPass1!' })
+    ).rejects.toThrow(/idx_users_email_unique|duplicate key/i);
+  });
+});
+
+// ============================================
+// 2026-10-25 审计修复的新行为验证
+// ============================================
+import { encryptField } from '../src/utils/encryption.js';
+import { generateSecret } from '../src/utils/totp.js';
+
+describe('P1-3 停用账号密码登录被拒（/login 此前不查 is_active）', () => {
+  it('is_active=false 的账号用正确密码登录 → 403 deactivated，不发 token', async () => {
+    const uid = await createAccount({ phone: phone('10'), nickname: `deact${stamp}`, password: 'CorrectPass1!' });
+    await pool.query('UPDATE users SET is_active = FALSE WHERE id = $1', [uid]);
 
     const res = await request(app)
       .post('/api/auth/login')
-      .send({ account: nickname, password: 'AttackerPass1!' });
+      .send({ account: phone('10'), password: 'CorrectPass1!' });
 
-    expect(res.status).toBe(200);
-    expect(res.body.token).toBeTruthy();
+    expect(res.status).toBe(403);
+    expect(res.body.deactivated).toBe(true);
+    expect(res.body.token).toBeUndefined();
+  });
 
-    const clip = await pool.query('SELECT user_id FROM clipboard_items WHERE id = $1', [clipId]);
-    expect(clip.rows[0].user_id).toBe(victimId);
+  it('waitlist 账号用正确密码登录 → 403 pendingReview', async () => {
+    const uid = await createAccount({ phone: phone('11'), nickname: `wl${stamp}`, password: 'CorrectPass1!' });
+    await pool.query("UPDATE users SET registration_status = 'waitlist' WHERE id = $1", [uid]);
 
-    const victim = await pool.query('SELECT merged_into, nickname, phone FROM users WHERE id = $1', [victimId]);
-    expect(victim.rows[0].merged_into).toBeNull();
-    expect(victim.rows[0].nickname).toBe(nickname);
-    expect(victim.rows[0].phone).toBe(phone('04'));
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ account: phone('11'), password: 'CorrectPass1!' });
 
-    // 攻击者账号未被合并掉
-    const attacker = await pool.query('SELECT merged_into FROM users WHERE id = $1', [attackerId]);
-    expect(attacker.rows[0].merged_into).toBeNull();
+    expect(res.status).toBe(403);
+    expect(res.body.pendingReview).toBe(true);
+    expect(res.body.token).toBeUndefined();
+  });
+});
+
+describe('P2-5 注册口昵称查重（迁移 092 配套）', () => {
+  it('重复昵称注册 → 409，提示昵称已被占用', async () => {
+    const nick = `nickdup${stamp}`.slice(0, 20);
+    await createAccount({ phone: phone('12'), nickname: nick });
+    // 为新手机号插一张有效验证码（大小写变体也应判重）
+    await insertCode(phone('13'), '123456');
+
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({
+        phone: phone('13'),
+        code: '123456',
+        password: 'ValidPass1!',
+        nickname: nick.toUpperCase(),
+        accept_tos: true,
+        accept_privacy: true,
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/nickname/i);
+  });
+});
+
+describe('P2-7 2FA 备份码一次性消费', () => {
+  it('同一备份码第二次 verify-login 失败（首个成功后已从库中移除）', async () => {
+    const secret = generateSecret();
+    const backupCode = 'A1B2C3D4';
+    const uid = await createAccount({ phone: phone('14'), nickname: `bkcode${stamp}` });
+    await pool.query(
+      'UPDATE users SET two_factor_enabled = TRUE, two_factor_secret = $1, two_factor_backup_codes = $2 WHERE id = $3',
+      [encryptField(secret), JSON.stringify([await bcrypt.hash(backupCode, 10)]), uid]
+    );
+    const challenge = jwt.sign(
+      { userId: uid, twoFactorChallenge: true, tokenType: '2fa_challenge' },
+      config.jwt.secret,
+      { expiresIn: '5m' }
+    );
+
+    const first = await request(app)
+      .post('/api/auth/2fa/verify-login')
+      .send({ challengeToken: challenge, code: backupCode });
+    expect(first.status).toBe(200);
+    expect(first.body.token).toBeTruthy();
+
+    // 备份码已被消费：库中数组应为空，第二次同码 401
+    const row = await pool.query('SELECT two_factor_backup_codes FROM users WHERE id = $1', [uid]);
+    expect(JSON.parse(row.rows[0].two_factor_backup_codes)).toHaveLength(0);
+
+    const challenge2 = jwt.sign(
+      { userId: uid, twoFactorChallenge: true, tokenType: '2fa_challenge' },
+      config.jwt.secret,
+      { expiresIn: '5m' }
+    );
+    const second = await request(app)
+      .post('/api/auth/2fa/verify-login')
+      .send({ challengeToken: challenge2, code: backupCode });
+    expect(second.status).toBe(401);
   });
 });

@@ -19,10 +19,7 @@ import { api } from '@/api/client'
 // 用系统默认浏览器打开授权页（Tauri 命令 open_url），而不是让用户在 webview 里折腾
 import { openUrl } from '@/lib/tauri'
 import { useSonner } from '@/composables/useSonner'
-import {
-  githubDeviceCode as tauriGithubDeviceCode,
-  githubDeviceToken as tauriGithubDeviceToken,
-} from '@/lib/tauri'
+import { githubDeviceCode as tauriGithubDeviceCode, githubDeviceToken as tauriGithubDeviceToken } from '@/lib/tauri'
 
 const props = defineProps<{
   open: boolean
@@ -132,9 +129,7 @@ async function start() {
       const code = String(data.user_code || '')
       const deviceCode = String(data.device_code || '')
       if (!code || !deviceCode) {
-        errorText.value = String(
-          data.error_description || data.error || '发起登录失败，请稍后重试'
-        )
+        errorText.value = String(data.error_description || data.error || '发起登录失败，请稍后重试')
         return
       }
       ghDeviceCode = deviceCode
@@ -214,10 +209,7 @@ async function exchangeGithubToken(accessToken: string) {
     const res = await api('POST', '/api/auth/oauth/github/exchange', { accessToken })
     const payload = (res.data?.data ?? res.data) as Record<string, unknown> | undefined
     if (!res.ok || !payload?.token) {
-      errorText.value =
-        (res.data as { message?: string } | undefined)?.message ||
-        res.error ||
-        '登录失败，请稍后重试'
+      errorText.value = (res.data as { message?: string } | undefined)?.message || res.error || '登录失败，请稍后重试'
       return
     }
     emit('authorized', {
@@ -296,7 +288,7 @@ watch(
   (v) => {
     if (v) void start()
     else clearTimers()
-  }
+  },
 )
 
 onUnmounted(clearTimers)
@@ -331,10 +323,16 @@ onUnmounted(clearTimers)
         </div>
         <p class="oauth-hint">
           3）完成后<strong>本窗口会自动登录</strong>，不用回到这里操作。
-          <span v-if="secondsLeft > 0">（{{ Math.floor(secondsLeft / 60) }}:{{ String(secondsLeft % 60).padStart(2, '0') }} 内有效）</span>
+          <span v-if="secondsLeft > 0"
+            >（{{ Math.floor(secondsLeft / 60) }}:{{ String(secondsLeft % 60).padStart(2, '0') }} 内有效）</span
+          >
         </p>
-        <p class="oauth-auto">授权页已自动打开，验证码已复制到剪贴板 —— 在页面上按 Ctrl+V 粘贴即可（设备页不支持自动带码）。</p>
-        <p class="oauth-uri"><a :href="verificationUri" target="_blank" rel="noreferrer">没打开？点这里手动打开授权页</a></p>
+        <p class="oauth-auto">
+          授权页已自动打开，验证码已复制到剪贴板 —— 在页面上按 Ctrl+V 粘贴即可（设备页不支持自动带码）。
+        </p>
+        <p class="oauth-uri">
+          <a :href="verificationUri" target="_blank" rel="noreferrer">没打开？点这里手动打开授权页</a>
+        </p>
         <p class="oauth-uri">{{ verificationUri }}</p>
       </template>
     </div>

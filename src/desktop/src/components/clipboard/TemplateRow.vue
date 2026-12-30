@@ -43,7 +43,11 @@ function fmtTime(iso: string): string {
             v-for="v in vars"
             :key="v"
             :class="['var-chip', isBuiltinVar(v) ? 'var-builtin' : 'var-user']"
-            :title="isBuiltinVar(v) ? tf('tpl_var_builtin', '内置变量（自动填充）') : tf('tpl_var_user', '自定义变量（插入时填写）')"
+            :title="
+              isBuiltinVar(v)
+                ? tf('tpl_var_builtin', '内置变量（自动填充）')
+                : tf('tpl_var_user', '自定义变量（插入时填写）')
+            "
             >{{ '{' + '{' + v + '}' + '}' }}</span
           >
         </span>

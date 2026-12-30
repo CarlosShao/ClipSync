@@ -130,8 +130,7 @@ export const useConfigStore = defineStore('config', () => {
     // 与 DEFAULT_SERVER_URL 同指 localhost:3001），但 Rust 侧 '' = 未配置，会让
     // login/send_verification_code 等原生命令直接报"服务器地址未配置"。
     // dev 下落盘前把空地址翻译回默认值；生产构建保留 ''（用户主动清空 = 未连接，合法）。
-    const persisted =
-      isDev && !updated.server_url ? { ...updated, server_url: DEFAULT_SERVER_URL } : updated
+    const persisted = isDev && !updated.server_url ? { ...updated, server_url: DEFAULT_SERVER_URL } : updated
     try {
       await tauri.updateConfig(persisted)
       config.value = updated

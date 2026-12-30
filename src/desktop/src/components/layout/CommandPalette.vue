@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from '@/composables/useI18n'
-import { ClipboardList, Star, LayoutTemplate, Laptop, Settings2, Sparkles, PanelTop, SunMoon, Search } from 'lucide-vue-next'
+import {
+  ClipboardList,
+  Star,
+  LayoutTemplate,
+  Laptop,
+  Settings2,
+  Sparkles,
+  PanelTop,
+  SunMoon,
+  Search,
+} from 'lucide-vue-next'
 
 /**
  * 原型 cmdk 弹窗：全局搜索/命令入口（Ctrl K / 顶栏搜索框）。
@@ -33,14 +43,64 @@ interface Cmd {
 }
 
 const cmds = computed<Cmd[]>(() => [
-  { key: 'nav-clipboard', group: tf('cmd_group_nav', '前往'), label: t('nav_clipboard'), icon: ClipboardList, run: () => emit('navigate', 'clipboard') },
-  { key: 'nav-favorites', group: tf('cmd_group_nav', '前往'), label: t('nav_favorites'), icon: Star, run: () => emit('navigate', 'favorites') },
-  { key: 'nav-templates', group: tf('cmd_group_nav', '前往'), label: t('nav_templates'), icon: LayoutTemplate, run: () => emit('navigate', 'templates') },
-  { key: 'nav-devices', group: tf('cmd_group_nav', '前往'), label: t('nav_devices'), icon: Laptop, run: () => emit('navigate', 'devices') },
-  { key: 'nav-settings', group: tf('cmd_group_nav', '前往'), label: t('sg_title', '设置'), icon: Settings2, run: () => emit('navigate', 'settings') },
-  { key: 'act-ai', group: tf('cmd_group_act', '动作'), label: tf('cmd_ai_panel', '呼出 AI 面板'), hint: 'Ctrl J', icon: Sparkles, run: () => emit('toggle-ai') },
-  { key: 'act-qp', group: tf('cmd_group_act', '动作'), label: tf('cmd_quick_paste', '预览 快速粘贴模板'), hint: 'Ctrl Shift V', icon: PanelTop, run: () => emit('open-quick-paste') },
-  { key: 'act-theme', group: tf('cmd_group_act', '动作'), label: tf('cmd_toggle_theme', '切换 明暗主题'), icon: SunMoon, run: () => emit('toggle-theme') },
+  {
+    key: 'nav-clipboard',
+    group: tf('cmd_group_nav', '前往'),
+    label: t('nav_clipboard'),
+    icon: ClipboardList,
+    run: () => emit('navigate', 'clipboard'),
+  },
+  {
+    key: 'nav-favorites',
+    group: tf('cmd_group_nav', '前往'),
+    label: t('nav_favorites'),
+    icon: Star,
+    run: () => emit('navigate', 'favorites'),
+  },
+  {
+    key: 'nav-templates',
+    group: tf('cmd_group_nav', '前往'),
+    label: t('nav_templates'),
+    icon: LayoutTemplate,
+    run: () => emit('navigate', 'templates'),
+  },
+  {
+    key: 'nav-devices',
+    group: tf('cmd_group_nav', '前往'),
+    label: t('nav_devices'),
+    icon: Laptop,
+    run: () => emit('navigate', 'devices'),
+  },
+  {
+    key: 'nav-settings',
+    group: tf('cmd_group_nav', '前往'),
+    label: t('sg_title', '设置'),
+    icon: Settings2,
+    run: () => emit('navigate', 'settings'),
+  },
+  {
+    key: 'act-ai',
+    group: tf('cmd_group_act', '动作'),
+    label: tf('cmd_ai_panel', '呼出 AI 面板'),
+    hint: 'Ctrl J',
+    icon: Sparkles,
+    run: () => emit('toggle-ai'),
+  },
+  {
+    key: 'act-qp',
+    group: tf('cmd_group_act', '动作'),
+    label: tf('cmd_quick_paste', '预览 快速粘贴模板'),
+    hint: 'Ctrl Shift V',
+    icon: PanelTop,
+    run: () => emit('open-quick-paste'),
+  },
+  {
+    key: 'act-theme',
+    group: tf('cmd_group_act', '动作'),
+    label: tf('cmd_toggle_theme', '切换 明暗主题'),
+    icon: SunMoon,
+    run: () => emit('toggle-theme'),
+  },
 ])
 
 const filtered = computed(() => {

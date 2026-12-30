@@ -114,11 +114,7 @@ const thinkingStrength = ref<ThinkingStrength>(readStoredThinkingStrength())
 // 否则打开一个 agent 模式的历史会话会把全局默认模式改成 agent。
 // 做法：写入前置位 suppressPrefPersist，watcher 跳过一次，再在 nextTick 复位。
 let suppressPrefPersist = false
-function applyPrefsQuietly(patch: {
-  mode?: 'ask' | 'agent'
-  thinking?: boolean
-  strength?: ThinkingStrength
-}) {
+function applyPrefsQuietly(patch: { mode?: 'ask' | 'agent'; thinking?: boolean; strength?: ThinkingStrength }) {
   suppressPrefPersist = true
   if (patch.mode) mode.value = patch.mode
   if (patch.thinking !== undefined) thinkingEnabled.value = patch.thinking
@@ -565,11 +561,7 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
                 class="ai-ctx-chip"
                 :title="t('ai_ctx_chip_tip', 'AI 感知你所在的页面，可直接针对当前页提问')"
               >
-                <span
-                  class="ai-ctx-dot"
-                  :class="{ 'is-streaming': isStreaming }"
-                  aria-hidden="true"
-                />
+                <span class="ai-ctx-dot" :class="{ 'is-streaming': isStreaming }" aria-hidden="true" />
                 {{ t('ai_ctx_prefix', '当前上下文') }} · {{ viewContextText }}
               </span>
             </div>
@@ -594,12 +586,7 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
               <Button variant="ghost" size="icon-sm" :title="t('ai_new_chat', '新对话')" @click="onNewConversation">
                 <Plus :size="15" />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                :title="t('ai_memory', '记忆')"
-                @click="showMemory = !showMemory"
-              >
+              <Button variant="ghost" size="icon-sm" :title="t('ai_memory', '记忆')" @click="showMemory = !showMemory">
                 <Brain :size="15" />
               </Button>
               <Button v-if="messages.length" variant="ghost" size="icon-sm" :title="t('ai_clear')" @click="clear">
@@ -655,10 +642,7 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
               <!-- 头部：权限请求标题行 -->
               <div class="ai-cfm-pop__head">
                 <div class="ai-cfm-pop__title-row">
-                  <span
-                    class="ai-cfm-pop__icon"
-                    :class="{ 'ai-cfm-pop__icon--danger': isDestructiveConfirm }"
-                  >
+                  <span class="ai-cfm-pop__icon" :class="{ 'ai-cfm-pop__icon--danger': isDestructiveConfirm }">
                     <ShieldCheck :size="14" />
                   </span>
                   <span class="ai-cfm-pop__title">
@@ -684,11 +668,7 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
 
               <!-- 按钮区：拒绝 + 仅本对话下拉 -->
               <div class="ai-cfm-pop__actions">
-                <button
-                  class="ai-cfm-pop__btn ai-cfm-pop__btn--deny"
-                  :disabled="approving"
-                  @click="approve(false)"
-                >
+                <button class="ai-cfm-pop__btn ai-cfm-pop__btn--deny" :disabled="approving" @click="approve(false)">
                   <XCircle :size="13" />
                   {{ tf('ai_confirm_deny', '拒绝') }}
                   <span class="ai-cfm-pop__kbd">Esc</span>
@@ -714,11 +694,7 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
 
                   <!-- 下拉快捷放行菜单 -->
                   <div v-if="showConfirmMenu" class="ai-cfm-pop__menu">
-                    <button
-                      type="button"
-                      class="ai-cfm-pop__menu-item"
-                      @click="confirmOnce"
-                    >
+                    <button type="button" class="ai-cfm-pop__menu-item" @click="confirmOnce">
                       <Check :size="12" />
                       <span>{{ tf('ai_confirm_once_allow', '仅本次允许') }}</span>
                     </button>
@@ -729,7 +705,9 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
                       @click="confirmAllowTool"
                     >
                       <ShieldCheck :size="12" />
-                      <span>{{ tf('ai_confirm_allow_tool', '本会话始终允许 {tool}', { tool: pendingConfirm?.tool || '' }) }}</span>
+                      <span>{{
+                        tf('ai_confirm_allow_tool', '本会话始终允许 {tool}', { tool: pendingConfirm?.tool || '' })
+                      }}</span>
                     </button>
                     <button
                       type="button"
@@ -751,7 +729,9 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
           <!-- 编辑即回滚提示条：发送后将截断锚点消息及其后的所有轮次 -->
           <div v-if="pendingEdit" class="ai-reedit-banner" role="status">
             <Pencil :size="13" class="ai-reedit-banner-icon" />
-            <span class="ai-reedit-banner-text">{{ t('ai_reedit_banner', '正在编辑历史消息：发送将回滚该消息及其后的所有对话') }}</span>
+            <span class="ai-reedit-banner-text">{{
+              t('ai_reedit_banner', '正在编辑历史消息：发送将回滚该消息及其后的所有对话')
+            }}</span>
             <button type="button" class="ai-reedit-cancel" @click="cancelReedit">
               {{ t('cancel_btn') }}
             </button>
@@ -762,7 +742,13 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
             <div class="ai-quote-ctx-head">
               <Quote :size="12" />
               <span>{{ t('ai_quote_ctx', '引用上下文') }}</span>
-              <button type="button" class="ai-quote-ctx-x" :title="t('delete_btn')" :aria-label="t('delete_btn')" @click="pendingContext = ''">
+              <button
+                type="button"
+                class="ai-quote-ctx-x"
+                :title="t('delete_btn')"
+                :aria-label="t('delete_btn')"
+                @click="pendingContext = ''"
+              >
                 <X :size="13" />
               </button>
             </div>
@@ -905,9 +891,7 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
-  background:
-    radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 58%),
-    var(--accent);
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 58%), var(--accent);
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--accent) 13%, transparent),
     0 0 6px color-mix(in srgb, var(--accent) 30%, transparent);
@@ -1356,7 +1340,9 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.06);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -1377,7 +1363,9 @@ const currentAgentRuns = computed<import('@/api/ai').AgentRun[]>(() => {
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
-  transition: background-color 0.12s, color 0.12s;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
 }
 .ai-cfm-pop__menu-item:hover {
   background: var(--bg-hover);

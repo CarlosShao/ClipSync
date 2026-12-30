@@ -264,8 +264,10 @@ export async function fetchProviderProfile(provider, accessToken) {
       ok: true,
       providerUserId: String(me.id),
       email,
-      // 组织内 UPN 由租户签发，视为可信；用于"并入既有账号"的判据
-      emailVerified: Boolean(email),
+      // P1-4（2026-10-25 审计）：UPN/mail 是租户管理员可任意设置的属性，
+      // 不构成邮箱所有权证明——攻击者可在自建 Azure 租户把 UPN 设成受害者邮箱，
+      // 若据此自动并入既有账号即是账号接管。email 只作展示/回填，永不作关联凭据。
+      emailVerified: false,
       nickname: toTrimmedString(me.displayName) || null,
     };
   } catch (err) {
@@ -301,7 +303,9 @@ export async function resolveOrCreateUser(provider, profile) {
       return { ok: true, user: u.rows[0], created: false, linkedExisting: true };
     }
 
-    // 按已验证邮箱并入既有账号（避免同一人两套账号）
+    // 按已验证邮箱并入既有账号（避免同一人两套账号）。
+    // emailVerified 的判定口径在 fetchProviderProfile（P1-4：Microsoft 恒 false，
+    // GitHub 仅对平台已验证邮箱为 true）——此处信任该信号，绝不凭展示用邮箱自动并号。
     if (profile.email && profile.emailVerified) {
       const byEmail = await client.query(
         'SELECT * FROM users WHERE lower(email) = lower($1) LIMIT 1',

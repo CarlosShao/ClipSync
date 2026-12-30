@@ -124,9 +124,7 @@ async function installUpdate() {
       <div v-if="pendingUpdate" class="about-update" :class="{ 'about-update--force': pendingUpdate.forceUpdate }">
         <div class="about-update-text">
           {{ t('sg_update_found', { v: pendingUpdate.version }) }}
-          <span v-if="pendingUpdate.forceUpdate" class="about-update-force-hint">{{
-            t('sg_update_force_hint')
-          }}</span>
+          <span v-if="pendingUpdate.forceUpdate" class="about-update-force-hint">{{ t('sg_update_force_hint') }}</span>
         </div>
         <div class="about-update-actions">
           <Button size="sm" :disabled="installingUpdate" @click="installUpdate">{{ t('btn_install') }}</Button>
@@ -142,7 +140,12 @@ async function installUpdate() {
       </div>
 
       <!-- 开源仓库行 -->
-      <a class="about-line about-line--link" href="https://github.com/CarlosShao/ClipSync" target="_blank" rel="noopener">
+      <a
+        class="about-line about-line--link"
+        href="https://github.com/CarlosShao/ClipSync"
+        target="_blank"
+        rel="noopener"
+      >
         <span class="about-line-label"><Github :size="14" />{{ t('app_github') }}</span>
         <ExternalLink :size="12" class="link-ext" />
       </a>

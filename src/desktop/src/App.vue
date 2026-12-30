@@ -22,9 +22,7 @@ const { setLang } = useI18n()
 const isQuickPasteStandalone = ref(typeof window !== 'undefined' && window.location.search.includes('mode=qp'))
 // decorations:false 后登录页也需要窗口控制与拖拽区（主视图的标题栏由 HomeView 自己渲染）
 const route = useRoute()
-const showAuthTitlebar = computed(
-  () => !isQuickPasteStandalone.value && route.path.startsWith('/auth'),
-)
+const showAuthTitlebar = computed(() => !isQuickPasteStandalone.value && route.path.startsWith('/auth'))
 
 onMounted(async () => {
   await configStore.load()

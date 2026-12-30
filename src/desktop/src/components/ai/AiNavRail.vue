@@ -190,7 +190,12 @@ function onDockFromFloat() {
     :style="navRailMode === 'expanded' ? { width: width + 'px' } : {}"
   >
     <!-- 行内展开态：右缘拖拽把手 -->
-    <div v-if="navRailMode === 'expanded'" class="ai-nav-resize" :title="tf('ai_resize_hint', '拖拽调整宽度')" @mousedown="startDrag" />
+    <div
+      v-if="navRailMode === 'expanded'"
+      class="ai-nav-resize"
+      :title="tf('ai_resize_hint', '拖拽调整宽度')"
+      @mousedown="startDrag"
+    />
 
     <template v-if="isFullUi">
       <!-- 顶部：新建 + 指令行搜索 -->
@@ -259,7 +264,7 @@ function onDockFromFloat() {
           <div v-else-if="!conversations.length" class="ai-nav-empty">
             {{ t('ai_no_history', '暂无历史对话') }}
           </div>
-          <div v-else class="ai-nav-scroll" v-fx-proximity="{ selector: '.ai-nav-conv', radius: 90 }">
+          <div v-else v-fx-proximity="{ selector: '.ai-nav-conv', radius: 90 }" class="ai-nav-scroll">
             <!-- 滑动选中胶囊：选中态从「瞬间跳过去」变成「180ms 滑过去」。
                  fill 是半透明洗色、压在行上面，所以对 DOM 顺序与行的定位都无要求；
                  原来 .ai-nav-conv.active 的静态 accent-bg 已撤掉，指示只留这一个。
@@ -364,17 +369,10 @@ function onDockFromFloat() {
         <button class="ai-nav-rail-btn" :title="t('ai_new_chat', '新对话')" @click="emit('new-chat')">
           <Plus :size="16" />
         </button>
-        <button
-          class="ai-nav-rail-btn"
-          :title="t('ai_search_placeholder', '搜索历史消息…')"
-          @click="onExpandFromIcon"
-        >
+        <button class="ai-nav-rail-btn" :title="t('ai_search_placeholder', '搜索历史消息…')" @click="onExpandFromIcon">
           <Search :size="16" />
         </button>
-        <div
-          class="ai-nav-rail-convs"
-          v-fx-proximity="{ selector: '.ai-nav-rail-btn', radius: 70 }"
-        >
+        <div v-fx-proximity="{ selector: '.ai-nav-rail-btn', radius: 70 }" class="ai-nav-rail-convs">
           <button
             v-for="conv in conversations.slice(0, 9)"
             :key="conv.id"

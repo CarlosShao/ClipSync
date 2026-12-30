@@ -724,9 +724,9 @@ onUnmounted(() => {
                 ><span class="n">{{ sec.items.length }}</span>
               </div>
               <ClipboardTableRow
-                v-fx-reveal
                 v-for="item in sec.items"
                 :key="item.id"
+                v-fx-reveal
                 :data-clip-id="item.id"
                 role="listitem"
                 :item="item"

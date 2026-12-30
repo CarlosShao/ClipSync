@@ -58,12 +58,7 @@ function clearHover() {
 </script>
 
 <template>
-  <nav
-    v-if="turns.length >= 2"
-    class="fx-ruler"
-    :aria-label="label"
-    @mouseleave="clearHover"
-  >
+  <nav v-if="turns.length >= 2" class="fx-ruler" :aria-label="label" @mouseleave="clearHover">
     <button
       v-for="(turn, ti) in turns"
       :key="ti"

@@ -1252,9 +1252,12 @@ export default function SettingsPage() {
           // （utils/email.js normalizeSmtpTls），这里从源头避免填错。
           // 注：必须挂在 Form 的 onValuesChange 上——写在 Form.Item 子组件的 onChange 会被
           // antd 注入的同名 prop 覆盖，静默失效。
-          onValuesChange={(changed) => {
-            if (changed && 'port' in changed) {
-              channelForm.setFieldValue('secure', Number(changed.port) === 465);
+          onValuesChange={(changed: Record<string, unknown>) => {
+            const port = changed['port'];
+            if (typeof port === 'number') {
+              channelForm.setFieldValue('secure', port === 465);
+            } else if (typeof port === 'string' && port.trim() !== '') {
+              channelForm.setFieldValue('secure', Number(port) === 465);
             }
           }}
           initialValues={{

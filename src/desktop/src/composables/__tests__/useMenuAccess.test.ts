@@ -140,14 +140,14 @@ describe('superAdmin 豁免层（跳过 minPlan/planFeature，不豁免 flags）
 })
 
 describe('menu_overrides 覆盖（setOverrides / resetOverrides）', () => {
-  it("显式 false 优先拦截：flag 开着也拦", () => {
+  it('显式 false 优先拦截：flag 开着也拦', () => {
     flagValues['enable_ai_agent'] = true
     expect(can('nav.ai')).toBe(true)
     setOverrides({ 'nav.ai': false })
     expect(can('nav.ai')).toBe(false)
   })
 
-  it("显式 true 短路放行：Free 用户也放（其余层不参与）", () => {
+  it('显式 true 短路放行：Free 用户也放（其余层不参与）', () => {
     setPlan('Free')
     expect(can('history.unlimited')).toBe(false)
     setOverrides({ 'history.unlimited': true })

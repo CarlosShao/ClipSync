@@ -163,13 +163,9 @@ watch(
 // 0 = 纯事件驱动，不再兜底轮询。
 // AN-02：服务端策略 sync_interval_min_minutes 为下限（未配置 = 0 = 不干预，原行为）。
 const effectiveSyncInterval = computed(() =>
-  Math.max(Number(configStore.syncInterval) || 0, minSyncIntervalMinutes.value)
+  Math.max(Number(configStore.syncInterval) || 0, minSyncIntervalMinutes.value),
 )
-watch(
-  effectiveSyncInterval,
-  (v) => clip.setPollInterval(Number(v) * 60_000),
-  { immediate: true },
-)
+watch(effectiveSyncInterval, (v) => clip.setPollInterval(Number(v) * 60_000), { immediate: true })
 // maxHistory：本地列表保留上限。999999 表示「无限」（Pro 专属），归一为 0 = 不裁剪。
 // AN-02：服务端策略 max_history_items 为上限（未配置 = 0 = 不干预，原行为）；
 // 策略生效时「无限」也被钳制到上限（企业管控语义优先于套餐「无限」）。
@@ -179,11 +175,7 @@ const effectiveMaxHistory = computed(() => {
   const capped = ceiling > 0 ? Math.min(v, ceiling) : v
   return capped >= 999999 ? 0 : capped
 })
-watch(
-  effectiveMaxHistory,
-  (v) => clip.setMaxHistory(Number(v)),
-  { immediate: true },
-)
+watch(effectiveMaxHistory, (v) => clip.setMaxHistory(Number(v)), { immediate: true })
 
 // Modal state
 const showModalType = ref('')
@@ -334,10 +326,7 @@ const bannerDismissedId = ref('')
 const bannerAnnouncement = computed<Announcement | null>(
   () =>
     ann.announcements.value.find(
-      (a) =>
-        !ann.isRead(a.id) &&
-        bannerDismissedId.value !== a.id &&
-        !ann.isDismissed(a.id),
+      (a) => !ann.isRead(a.id) && bannerDismissedId.value !== a.id && !ann.isDismissed(a.id),
     ) || null,
 )
 const showAnnouncementList = ref(false)
@@ -466,7 +455,11 @@ onMounted(async () => {
       // 新条目滑入标记：服务端广播有两种形态——单条 item（clipboard.js / media.js /
       // chunked-upload.js）与批量 items 数组（sync.js，手机端复制走的批量同步）。
       // refresh 重取列表渲染时命中即播一次性行进动画（乐观本地 id 被服务端 id 替换后不命中、不重播）
-      const arrivedIds = data.item?.id ? [data.item.id] : Array.isArray(data.items) ? data.items.map((i: { id?: string }) => i?.id) : []
+      const arrivedIds = data.item?.id
+        ? [data.item.id]
+        : Array.isArray(data.items)
+          ? data.items.map((i: { id?: string }) => i?.id)
+          : []
       for (const id of arrivedIds) {
         if (id) markRecentArrival(String(id))
       }
@@ -805,60 +798,60 @@ function confirmAction() {
       />
 
       <main class="main-content">
-      <!-- CO-21 维护模式横幅：维护期间轮询与自动同步已暂停（服务端 503 强制兜底） -->
-      <div v-if="maintenanceOn" class="maintenance-banner" role="alert">
-        <AlertTriangle :size="16" :stroke-width="2" />
-        <span>{{ t('maintenance_banner') }}</span>
-      </div>
-      <!-- CO-35 公告横幅：最新一条 persistent 未读公告，可关闭（记忆到 localStorage） -->
-      <div v-if="bannerAnnouncement" class="announcement-banner" role="status">
-        <Megaphone :size="16" :stroke-width="2" class="announcement-banner-icon" />
-        <span class="announcement-banner-title">{{ bannerAnnouncement.title }}</span>
-        <span class="announcement-banner-content">
-          <span class="announcement-marquee">
-            <span class="announcement-marquee-track">
-              <span class="announcement-marquee-text">{{ bannerAnnouncement.content }}</span>
-              <span class="announcement-marquee-text" aria-hidden="true">{{ bannerAnnouncement.content }}</span>
+        <!-- CO-21 维护模式横幅：维护期间轮询与自动同步已暂停（服务端 503 强制兜底） -->
+        <div v-if="maintenanceOn" class="maintenance-banner" role="alert">
+          <AlertTriangle :size="16" :stroke-width="2" />
+          <span>{{ t('maintenance_banner') }}</span>
+        </div>
+        <!-- CO-35 公告横幅：最新一条 persistent 未读公告，可关闭（记忆到 localStorage） -->
+        <div v-if="bannerAnnouncement" class="announcement-banner" role="status">
+          <Megaphone :size="16" :stroke-width="2" class="announcement-banner-icon" />
+          <span class="announcement-banner-title">{{ bannerAnnouncement.title }}</span>
+          <span class="announcement-banner-content">
+            <span class="announcement-marquee">
+              <span class="announcement-marquee-track">
+                <span class="announcement-marquee-text">{{ bannerAnnouncement.content }}</span>
+                <span class="announcement-marquee-text" aria-hidden="true">{{ bannerAnnouncement.content }}</span>
+              </span>
             </span>
           </span>
-        </span>
-        <button class="announcement-btn" @click="openAnnouncementList">
-          {{ t('ann_view_all', '查看全部') }}
-        </button>
-        <button class="announcement-btn announcement-btn--primary" @click="dismissAnnouncementBanner">
-          {{ t('ann_got_it', '我知道了') }}
-        </button>
-      </div>
-      <ClipboardView
-        v-if="currentSub === 'clipboard' || currentSub === 'archive'"
-        :mode="currentSub === 'archive' ? 'archive' : 'default'"
-        :ai-enabled="aiEnabled"
-        @toggle-quick-paste="showQuickPaste = !showQuickPaste"
-        @toggle-theme="toggleMode"
-        @preview-image="onPreviewImage"
-        @preview-text="onPreviewText"
-        @preview-file="onPreviewFile"
-        @show-pin-dialog="onShowPinDialog"
-        @show-pin-setup="onShowPinSetup"
-        @toggle-sensitive="onToggleSensitive"
-        @version-history="onVersionHistory"
-      />
-      <FavoritesView
-        v-else-if="currentSub === 'favorites'"
-        :ai-enabled="aiEnabled"
-        @preview-image="onPreviewImage"
-        @preview-text="onPreviewText"
-        @preview-file="onPreviewFile"
-        @show-pin-dialog="onShowPinDialog"
-        @show-pin-setup="onShowPinSetup"
-        @toggle-sensitive="onToggleSensitive"
-      />
-      <TemplatesView v-else-if="currentSub === 'templates'" :ai-enabled="aiEnabled" />
-      <SettingsView v-else-if="currentSub === 'settings'" :ai-enabled="aiEnabled" @open-modal="openModal" />
-      <ProfileView v-else-if="currentSub === 'profile'" @open-modal="openModal" />
-      <DevicesView v-else-if="currentSub === 'devices'" :ai-enabled="aiEnabled" @open-modal="openModal" />
-      <NotificationsView v-else-if="currentSub === 'notifications'" />
-      <!-- 订阅页面已砍（2026-09-19 用户裁定）：与「选择套餐」弹窗重复；
+          <button class="announcement-btn" @click="openAnnouncementList">
+            {{ t('ann_view_all', '查看全部') }}
+          </button>
+          <button class="announcement-btn announcement-btn--primary" @click="dismissAnnouncementBanner">
+            {{ t('ann_got_it', '我知道了') }}
+          </button>
+        </div>
+        <ClipboardView
+          v-if="currentSub === 'clipboard' || currentSub === 'archive'"
+          :mode="currentSub === 'archive' ? 'archive' : 'default'"
+          :ai-enabled="aiEnabled"
+          @toggle-quick-paste="showQuickPaste = !showQuickPaste"
+          @toggle-theme="toggleMode"
+          @preview-image="onPreviewImage"
+          @preview-text="onPreviewText"
+          @preview-file="onPreviewFile"
+          @show-pin-dialog="onShowPinDialog"
+          @show-pin-setup="onShowPinSetup"
+          @toggle-sensitive="onToggleSensitive"
+          @version-history="onVersionHistory"
+        />
+        <FavoritesView
+          v-else-if="currentSub === 'favorites'"
+          :ai-enabled="aiEnabled"
+          @preview-image="onPreviewImage"
+          @preview-text="onPreviewText"
+          @preview-file="onPreviewFile"
+          @show-pin-dialog="onShowPinDialog"
+          @show-pin-setup="onShowPinSetup"
+          @toggle-sensitive="onToggleSensitive"
+        />
+        <TemplatesView v-else-if="currentSub === 'templates'" :ai-enabled="aiEnabled" />
+        <SettingsView v-else-if="currentSub === 'settings'" :ai-enabled="aiEnabled" @open-modal="openModal" />
+        <ProfileView v-else-if="currentSub === 'profile'" @open-modal="openModal" />
+        <DevicesView v-else-if="currentSub === 'devices'" :ai-enabled="aiEnabled" @open-modal="openModal" />
+        <NotificationsView v-else-if="currentSub === 'notifications'" />
+        <!-- 订阅页面已砍（2026-09-19 用户裁定）：与「选择套餐」弹窗重复；
            套餐管理（升级/退款）收进个人资料页，升级入口保留在头像菜单与账号区 -->
       </main>
 
@@ -988,7 +981,6 @@ function confirmAction() {
 
   <!-- Satisfaction Survey (shows after 7 days, once per 30 days) -->
   <SatisfactionSurvey />
-
 </template>
 
 <style scoped>

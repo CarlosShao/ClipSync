@@ -1,33 +1,33 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted, type CSSProperties, type ComponentPublicInstance } from 'vue';
+import { ref, watch, onUnmounted, type CSSProperties, type ComponentPublicInstance } from 'vue'
 
-export type Falloff = 'linear' | 'smooth' | 'sharp';
+export type Falloff = 'linear' | 'smooth' | 'sharp'
 
 interface LineSidebarProps {
-  items?: string[];
-  accentColor?: string;
-  textColor?: string;
-  markerColor?: string;
-  showIndex?: boolean;
-  showMarker?: boolean;
-  proximityRadius?: number;
-  maxShift?: number;
-  falloff?: Falloff;
-  markerLength?: number;
-  markerGap?: number;
-  tickScale?: number;
-  scaleTick?: boolean;
-  itemGap?: number;
-  fontSize?: number;
-  smoothing?: number;
-  defaultActive?: number | null;
+  items?: string[]
+  accentColor?: string
+  textColor?: string
+  markerColor?: string
+  showIndex?: boolean
+  showMarker?: boolean
+  proximityRadius?: number
+  maxShift?: number
+  falloff?: Falloff
+  markerLength?: number
+  markerGap?: number
+  tickScale?: number
+  scaleTick?: boolean
+  itemGap?: number
+  fontSize?: number
+  smoothing?: number
+  defaultActive?: number | null
 }
 
 const FALLOFF_CURVES: Record<Falloff, (p: number) => number> = {
-  linear: p => p,
-  smooth: p => p * p * (3 - 2 * p),
-  sharp: p => p * p * p
-};
+  linear: (p) => p,
+  smooth: (p) => p * p * (3 - 2 * p),
+  sharp: (p) => p * p * p,
+}
 
 const props = withDefaults(defineProps<LineSidebarProps>(), {
   items: () => [
@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<LineSidebarProps>(), {
     'Community',
     'Resources',
     'Documentation',
-    'Support'
+    'Support',
   ],
   accentColor: '#A855F7',
   textColor: '#c4c4c4',
@@ -59,82 +59,82 @@ const props = withDefaults(defineProps<LineSidebarProps>(), {
   itemGap: 20,
   fontSize: 1.1,
   smoothing: 100,
-  defaultActive: null
-});
+  defaultActive: null,
+})
 
 const emit = defineEmits<{
-  itemClick: [index: number, label: string];
-}>();
+  itemClick: [index: number, label: string]
+}>()
 
-const listRef = ref<HTMLUListElement | null>(null);
-const itemRefs = ref<(HTMLLIElement | null)[]>([]);
-let targets: number[] = [];
-const current: number[] = [];
-let rafId: number | null = null;
-let last = 0;
+const listRef = ref<HTMLUListElement | null>(null)
+const itemRefs = ref<(HTMLLIElement | null)[]>([])
+let targets: number[] = []
+const current: number[] = []
+let rafId: number | null = null
+let last = 0
 
-const activeIndex = ref<number | null>(props.defaultActive);
+const activeIndex = ref<number | null>(props.defaultActive)
 
 const setItemRef = (el: Element | ComponentPublicInstance | null, index: number) => {
-  itemRefs.value[index] = el as HTMLLIElement | null;
-};
+  itemRefs.value[index] = el as HTMLLIElement | null
+}
 
 const runFrame = (now: number) => {
-  const dt = Math.min((now - last) / 1000, 0.05);
-  last = now;
-  const tau = Math.max(props.smoothing, 1) / 1000;
-  const k = 1 - Math.exp(-dt / tau);
+  const dt = Math.min((now - last) / 1000, 0.05)
+  last = now
+  const tau = Math.max(props.smoothing, 1) / 1000
+  const k = 1 - Math.exp(-dt / tau)
 
-  let moving = false;
-  const els = itemRefs.value;
+  let moving = false
+  const els = itemRefs.value
   for (let i = 0; i < els.length; i++) {
-    const el = els[i];
-    if (!el) continue;
-    const target = Math.max(targets[i] || 0, activeIndex.value === i ? 1 : 0);
-    const cur = current[i] || 0;
-    const next = cur + (target - cur) * k;
-    const settled = Math.abs(target - next) < 0.0015;
-    const value = settled ? target : next;
-    current[i] = value;
-    el.style.setProperty('--effect', value.toFixed(4));
-    if (!settled) moving = true;
+    const el = els[i]
+    if (!el) continue
+    const target = Math.max(targets[i] || 0, activeIndex.value === i ? 1 : 0)
+    const cur = current[i] || 0
+    const next = cur + (target - cur) * k
+    const settled = Math.abs(target - next) < 0.0015
+    const value = settled ? target : next
+    current[i] = value
+    el.style.setProperty('--effect', value.toFixed(4))
+    if (!settled) moving = true
   }
 
-  rafId = moving ? requestAnimationFrame(runFrame) : null;
-};
+  rafId = moving ? requestAnimationFrame(runFrame) : null
+}
 
 const startLoop = () => {
-  if (rafId != null) return;
-  last = performance.now();
-  rafId = requestAnimationFrame(runFrame);
-};
+  if (rafId != null) return
+  last = performance.now()
+  rafId = requestAnimationFrame(runFrame)
+}
 
 const handlePointerMove = (e: PointerEvent) => {
-  const list = listRef.value;
-  if (!list) return;
-  const rect = list.getBoundingClientRect();
-  const pointerY = e.clientY - rect.top;
-  const ease = FALLOFF_CURVES[props.falloff] ?? FALLOFF_CURVES.linear;
-  const els = itemRefs.value;
+  const list = listRef.value
+  if (!list) return
+  const rect = list.getBoundingClientRect()
+  const pointerY = e.clientY - rect.top
+  const ease = FALLOFF_CURVES[props.falloff] ?? FALLOFF_CURVES.linear
+  const els = itemRefs.value
   for (let i = 0; i < els.length; i++) {
-    const el = els[i];
-    if (!el) continue;
-    const center = el.offsetTop + el.offsetHeight / 2;
-    const distance = Math.abs(pointerY - center);
-    targets[i] = ease(Math.max(0, 1 - distance / props.proximityRadius));
+    const el = els[i]
+    if (!el) continue
+    const center = el.offsetTop + el.offsetHeight / 2
+    const distance = Math.abs(pointerY - center)
+    targets[i] = ease(Math.max(0, 1 - distance / props.proximityRadius))
   }
-  startLoop();
-};
+  startLoop()
+}
 
 const handlePointerLeave = () => {
-  targets = targets.map(() => 0);
-  startLoop();
-};
+  targets = targets.map(() => 0)
+  startLoop()
+}
 
 const handleClick = (index: number, label: string) => {
-  activeIndex.value = index;
-  emit('itemClick', index, label);
-};
+  activeIndex.value = index
+  emit('itemClick', index, label)
+}
 
 const tickClass = (): string =>
   props.showMarker
@@ -143,13 +143,13 @@ const tickClass = (): string =>
           ? 'after:origin-left after:[transform:translateY(-50%)_scaleX(calc(0.7+var(--effect,0)*0.6))]'
           : 'after:-translate-y-1/2'
       }`
-    : '';
+    : ''
 
-watch(activeIndex, () => startLoop(), { immediate: true });
+watch(activeIndex, () => startLoop(), { immediate: true })
 
 onUnmounted(() => {
-  if (rafId != null) cancelAnimationFrame(rafId);
-});
+  if (rafId != null) cancelAnimationFrame(rafId)
+})
 </script>
 
 <template>
@@ -167,7 +167,7 @@ onUnmounted(() => {
         '--max-shift': `${maxShift}px`,
         '--item-gap': `${itemGap}px`,
         '--font-size': `${fontSize}rem`,
-        '--smoothing': `${smoothing}ms`
+        '--smoothing': `${smoothing}ms`,
       } as CSSProperties
     "
   >
@@ -180,7 +180,7 @@ onUnmounted(() => {
       <li
         v-for="(label, index) in items"
         :key="`${label}-${index}`"
-        :ref="el => setItemRef(el, index)"
+        :ref="(el) => setItemRef(el, index)"
         :aria-current="activeIndex === index ? 'true' : undefined"
         :class="`relative cursor-pointer before:absolute before:-inset-x-12 before:-inset-y-1.5 before:content-[''] ${tickClass()}`"
         @click="handleClick(index, label)"

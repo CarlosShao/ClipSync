@@ -74,7 +74,10 @@ export async function setItemTags(
   return res.ok ? res.data : null
 }
 
-export async function createTag(name: string, color?: string): Promise<{ tag: { name: string; color: string | null } } | null> {
+export async function createTag(
+  name: string,
+  color?: string,
+): Promise<{ tag: { name: string; color: string | null } } | null> {
   const res = await api('POST', '/api/favorites/tags', { name, color })
   return res.ok ? res.data : null
 }

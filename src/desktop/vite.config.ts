@@ -32,12 +32,12 @@ export default defineConfig({
         configure: (proxy) => {
           proxy.on('error', (err, _req, res) => {
             if (res && !res.headersSent) {
-              res.writeHead(502, { 'Content-Type': 'text/plain' });
-              res.end('backend temporarily unavailable');
+              res.writeHead(502, { 'Content-Type': 'text/plain' })
+              res.end('backend temporarily unavailable')
             } else {
-              console.warn('[proxy] backend unreachable:', err.code);
+              console.warn('[proxy] backend unreachable:', err.code)
             }
-          });
+          })
         },
       },
       '/ws': {
@@ -45,8 +45,8 @@ export default defineConfig({
         ws: true,
         configure: (proxy) => {
           proxy.on('error', () => {
-            console.warn('[proxy] ws connection dropped (backend restarting?)');
-          });
+            console.warn('[proxy] ws connection dropped (backend restarting?)')
+          })
         },
       },
     },
