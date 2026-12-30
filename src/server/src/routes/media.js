@@ -3,6 +3,7 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
+import crypto from 'crypto';
 import fs from 'fs/promises';
 import { createReadStream } from 'fs';
 import { fileURLToPath } from 'url';
@@ -14,6 +15,24 @@ import { createIdempotencyMiddleware } from '../middleware/idempotency.js';
 import { logger } from '../utils/logger.js';
 import { logAuditEvent, AUDIT_ACTIONS } from '../utils/audit.js';
 import { getPlanLimits, checkUploadQuota, quotaHttpBody } from '../utils/planLimits.js';
+import {
+  parsePreviewWidth,
+  buildThumbCacheFilename,
+  buildPreviewETag,
+  ifNoneMatchMatches,
+  pruneDerivedPreviewCache,
+  PREVIEW_CACHE_CONTROL,
+} from '../utils/mediaPreview.js';
+
+let lastDerivedThumbPruneAt = 0;
+function scheduleDerivedThumbPrune() {
+  const now = Date.now();
+  if (now - lastDerivedThumbPruneAt < 30 * 60 * 1000) return;
+  lastDerivedThumbPruneAt = now;
+  void pruneDerivedPreviewCache(path.join(IMAGE_DIR, 'thumbnails')).catch((err) => {
+    logger.warn('Derived thumbnail cleanup failed', { error: err.message });
+  });
+}
 // archiver@8 为纯 ESM 包：v7 的默认导出工厂函数已移除，改用命名导出类；
 // 核心流式 API（file/abort/finalize/pipe/'error' 事件）与 v7 一致。
 // H2 修复：不再顶层 import——改为 zip 打包分支内动态 import()，消除模块加载期
@@ -835,13 +854,55 @@ router.get('/:id/download', apiLimiter, async (req, res) => {
   }
 });
 
-// GET /api/media/:id/preview - Get image thumbnail
+// Stream a verified file with immutable private caching and ETag / 304 support.
+// ETag and 304 are only emitted AFTER ownership verification and file stat succeeded.
+async function streamPreviewFile(req, res, filePath, contentType, width, cacheControl = PREVIEW_CACHE_CONTROL) {
+  const stat = await fs.stat(filePath);
+  if (!stat.isFile()) return false;
+  const etag = buildPreviewETag({ width, size: stat.size, mtimeMs: stat.mtimeMs });
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', cacheControl);
+  if (ifNoneMatchMatches(req.get('If-None-Match'), etag)) {
+    res.status(304).end();
+    return true;
+  }
+  res.setHeader('Content-Type', contentType);
+  createReadStream(filePath)
+    .on('error', (streamErr) => {
+      logger.error('Preview stream error', { error: streamErr.message, filePath });
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Preview failed' });
+      } else {
+        res.destroy();
+      }
+    })
+    .pipe(res);
+  return true;
+}
+
+async function statRegularFile(filePath) {
+  try {
+    const st = await fs.stat(filePath);
+    return st.isFile() ? st : null;
+  } catch {
+    return null;
+  }
+}
+
+// GET /api/media/:id/preview?w=64|128|256|600 (or 32..600) - Get image thumbnail
 router.get('/:id/preview', apiLimiter, async (req, res) => {
+  scheduleDerivedThumbPrune();
   try {
     const { id } = req.params;
     if (!isValidUUID(id)) {
       return res.status(400).json({ error: 'Invalid ID format' });
     }
+
+    const widthResult = parsePreviewWidth(req.query.w);
+    if (widthResult.error) {
+      return res.status(400).json({ error: widthResult.error });
+    }
+    const width = widthResult.width;
 
     const result = await pool.query(
       `SELECT id, content_type, content_encrypted, metadata
@@ -860,86 +921,91 @@ router.get('/:id/preview', apiLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Only images support preview' });
     }
 
-    // 如果是 dataURL 图片（如桌面端上传的剪贴板截图），直接从 base64 内存实时生成缩略图
-    if (item.content_encrypted && item.content_encrypted.startsWith('data:image')) {
-      const matches = item.content_encrypted.match(/^data:([^;]+);base64,(.+)$/);
-      if (matches) {
-        const buffer = Buffer.from(matches[2], 'base64');
-        const thumb = await sharp(buffer)
+    const dataUrlMatch = item.content_encrypted && item.content_encrypted.startsWith('data:image')
+      ? item.content_encrypted.match(/^data:([^;]+);base64,(.+)$/)
+      : null;
+    const thumbName = metadata?.thumbnail && isSafeStoredFilename(metadata.thumbnail) ? metadata.thumbnail : null;
+    const thumbPath = thumbName ? path.join(IMAGE_DIR, 'thumbnails', thumbName) : null;
+    const imgName = isSafeStoredFilename(item.content_encrypted) ? item.content_encrypted : null;
+    const imgPath = imgName ? path.join(IMAGE_DIR, imgName) : null;
+
+    // Default w=600 keeps legacy behavior (existing 600px JPEG thumbnail, or inline dataURL JPEG).
+    if (dataUrlMatch) {
+      const buffer = Buffer.from(dataUrlMatch[2], 'base64');
+      let thumb;
+      if (width === 600) {
+        thumb = await sharp(buffer)
           .resize(600, 600, { fit: 'inside', withoutEnlargement: true })
           .jpeg({ quality: 92 })
           .toBuffer();
-        res.set('Content-Type', 'image/jpeg');
-        res.set('Cache-Control', 'public, max-age=86400');
-        return res.send(thumb);
+      } else {
+        thumb = await sharp(buffer)
+          .rotate()
+          .resize(width, width, { fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 85 })
+          .toBuffer();
       }
+      const etag = buildPreviewETag({ width, hash: crypto.createHash('sha256').update(buffer).digest('hex') });
+      res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', PREVIEW_CACHE_CONTROL);
+      if (ifNoneMatchMatches(req.get('If-None-Match'), etag)) {
+        return res.status(304).end();
+      }
+      res.setHeader('Content-Type', width === 600 ? 'image/jpeg' : 'image/webp');
+      return res.send(thumb);
     }
 
-    // Serve thumbnail
-    // 注意（崩溃根因）：metadata.thumbnail 为空时，path.join(..., 'thumbnails', '')
-    // 会拼出 thumbnails 目录本身，而 fs.access(目录) 同样返回成功，随后
-    // createReadStream 读目录即抛 EISDIR。该错误走流的 'error' 事件而非 throw，
-    // try/catch 接不住；若无 .on('error') 监听就会 uncaughtException 崩掉整个后端进程。
-    const thumbName = metadata?.thumbnail;
-    const thumbPath = thumbName ? path.join(IMAGE_DIR, 'thumbnails', thumbName) : null;
-    let served = false;
-
-    if (thumbPath) {
-      try {
-        await fs.access(thumbPath);
-        const thumbStat = await fs.stat(thumbPath);
-        if (thumbStat.isFile()) {
-          res.setHeader('Content-Type', 'image/jpeg');
-          res.setHeader('Cache-Control', 'public, max-age=86400');
-          const { createReadStream } = await import('fs');
-          createReadStream(thumbPath)
-            .on('error', (streamErr) => {
-              logger.error('Preview thumbnail stream error', {
-                error: streamErr.message,
-                thumbPath,
-              });
-              res.destroy();
-            })
-            .pipe(res);
-          served = true;
-        }
-      } catch {
-        /* 缩略图不可用，回退到原图 */
-      }
+    const defaultThumbStat = thumbPath ? await statRegularFile(thumbPath) : null;
+    if (width === 600 && defaultThumbStat && thumbPath) {
+      if (await streamPreviewFile(req, res, thumbPath, 'image/jpeg', width)) return;
     }
 
-    if (!served) {
-      // Fallback to full image
-      const imgName = item.content_encrypted;
-      const imgPath = imgName ? path.join(IMAGE_DIR, imgName) : null;
-      try {
-        if (imgPath) {
-          await fs.access(imgPath);
-          const imgStat = await fs.stat(imgPath);
-          if (imgStat.isFile()) {
-            res.setHeader('Content-Type', metadata?.mimeType || 'image/jpeg');
-            res.setHeader('Cache-Control', 'public, max-age=86400');
-            const { createReadStream } = await import('fs');
-            createReadStream(imgPath)
-              .on('error', (streamErr) => {
-                logger.error('Preview image stream error', {
-                  error: streamErr.message,
-                  imgPath,
-                });
-                res.destroy();
-              })
-              .pipe(res);
-            served = true;
+    // Non-default widths (or missing default thumb with non-default w): generate once into
+    // a width-bound cached WebP file, then reuse from disk on subsequent requests.
+    const sourceInput = defaultThumbStat && thumbPath ? thumbPath : imgPath;
+    if (sourceInput) {
+      const sourceStat = await statRegularFile(sourceInput);
+      if (sourceStat) {
+        const cacheFileName = buildThumbCacheFilename({
+          width,
+          itemId: id,
+          thumbName: thumbName || imgName || '',
+          sourceHint: `${sourceStat.size}:${Math.round(sourceStat.mtimeMs)}`,
+        });
+        const cachedThumbPath = path.join(IMAGE_DIR, 'thumbnails', cacheFileName);
+        if (thumbName !== cacheFileName) {
+          const cachedStat = await statRegularFile(cachedThumbPath);
+          if (cachedStat) {
+            if (await streamPreviewFile(req, res, cachedThumbPath, 'image/webp', width)) return;
           }
         }
-      } catch {
-        /* 落到 404 */
-      }
-
-      if (!served) {
-        return res.status(404).json({ error: 'Image not found' });
+        try {
+          await fs.mkdir(path.join(IMAGE_DIR, 'thumbnails'), { recursive: true });
+          await sharp(sourceInput)
+            .rotate()
+            .resize(width, width, { fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 85 })
+            .toFile(cachedThumbPath);
+          if (await streamPreviewFile(req, res, cachedThumbPath, 'image/webp', width)) return;
+        } catch (genErr) {
+          logger.warn('Preview thumbnail resize failed, falling back to source', {
+            error: genErr.message,
+            width,
+            id,
+          });
+        }
       }
     }
+
+    if (thumbPath && defaultThumbStat) {
+      if (await streamPreviewFile(req, res, thumbPath, 'image/jpeg', width)) return;
+    }
+
+    if (imgPath) {
+      if (await streamPreviewFile(req, res, imgPath, metadata?.mimeType || 'image/jpeg', width)) return;
+    }
+
+    return res.status(404).json({ error: 'Image not found' });
   } catch (err) {
     logger.error('Preview error', { error: err.message });
     res.status(500).json({ error: 'Preview failed' });

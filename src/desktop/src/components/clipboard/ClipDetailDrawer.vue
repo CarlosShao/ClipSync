@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick, onUnmounted } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import type { ClipItem } from '@/composables/useClipboard'
 import { getCachedContent } from '@/composables/clipboardCache'
 import { useImageZoom } from '@/composables/useImageZoom'
 import { openUrl } from '@/lib/tauri'
+import { api, apiBlob } from '@/api/client'
+import { decryptIfE2e } from '@/composables/clipboardLoad'
 import { useSonner } from '@/composables/useSonner'
 import InlineAiCard from '@/components/ai/InlineAiCard.vue'
 import { useInlineAi } from '@/composables/useInlineAi'
@@ -14,6 +16,12 @@ import { fetchFullContentDecrypted } from '@/composables/clipboardLoad'
 import { isE2eItem } from '@/utils/e2eCrypto'
 import FxSpotlightCard from '@/components/fx/FxSpotlightCard.vue'
 import StarBorder from '@/components/fx/StarBorder.vue'
+import CodePreviewBlock from '@/components/clipboard/rich/CodePreviewBlock.vue'
+import ColorSwatch from '@/components/clipboard/rich/ColorSwatch.vue'
+import LinkRichCard from '@/components/clipboard/rich/LinkRichCard.vue'
+import { formatJsonText, resolveContentKind } from '@/components/clipboard/rich/contentKind'
+import { useClipboard } from '@/composables/useClipboard'
+import { ChevronDown, Wand2, ClipboardType } from 'lucide-vue-next'
 import {
   Copy,
   Star,
@@ -49,24 +57,61 @@ const toast = useSonner()
 const PANEL_SPOT = 'color-mix(in srgb, var(--accent) 10%, transparent)'
 const FOOT_GLOW = 'color-mix(in srgb, var(--accent) 70%, white)'
 
+const clip = useClipboard()
+
 const TYPE_META: Record<string, { tile: string; badge: string; label: string; icon: any }> = {
   text: { tile: 't-text', badge: 'b-text', label: '文本', icon: Type },
   link: { tile: 't-link', badge: 'b-link', label: '链接', icon: Link2 },
   code: { tile: 't-code', badge: 'b-code', label: '代码', icon: Code2 },
+  color: { tile: 't-code', badge: 'b-code', label: '颜色', icon: Code2 },
   image: { tile: 't-image', badge: 'b-image', label: '图片', icon: ImageIcon },
   file: { tile: 't-file', badge: 'b-file', label: '文件', icon: FileText },
 }
 
-const meta = computed(() => TYPE_META[props.item?.type || 'text'] || TYPE_META.text)
-const isCode = computed(() => {
-  const c = fullContent.value
-  return (
-    !!props.item &&
-    props.item.type !== 'file' &&
-    props.item.type !== 'image' &&
-    /[{;=]\s*$|^\s*(function|const|let|var|import|class)\b|<\/?[a-z]+>/m.test(c)
-  )
+const kind = computed(() =>
+  props.item
+    ? resolveContentKind({
+        type: props.item.type,
+        content: fullContent.value,
+        contentKind: (props.item as ClipItem & { contentKind?: string }).contentKind,
+      })
+    : 'text',
+)
+const meta = computed(() => {
+  if (kind.value === 'color') return TYPE_META.color
+  if (kind.value === 'code') return TYPE_META.code
+  if (kind.value === 'link') return TYPE_META.link
+  return TYPE_META[props.item?.type || 'text'] || TYPE_META.text
 })
+const isCode = computed(() => kind.value === 'code')
+
+const formattedJson = ref<string | null>(null)
+const ocrExpanded = ref(false)
+const ocrFullText = computed(() => String((props.item as (ClipItem & { ocrText?: string }) | null)?.ocrText || '').trim())
+
+function formatJsonNow() {
+  const out = formatJsonText(formattedJson.value ?? fullContent.value)
+  if (out === null) {
+    toast.show(tf('json_invalid', '不是合法的 JSON'), 'error')
+    return
+  }
+  formattedJson.value = out
+}
+
+async function copyFormattedJson() {
+  const target = formattedJson.value ?? formatJsonText(fullContent.value)
+  if (!target) {
+    toast.show(tf('json_invalid', '不是合法的 JSON'), 'error')
+    return
+  }
+  const ok = await clip.copyText(target)
+  toast.show(ok ? tf('formatted_copied', '已复制格式化结果') : t('copy_failed'), ok ? 'success' : 'error')
+}
+
+async function copyPlainText(text: string) {
+  const ok = await clip.copyText(text)
+  toast.show(ok ? t('copied') : t('copy_failed'), ok ? 'success' : 'error')
+}
 
 /* B7：E2E 条目按需解密——打开抽屉时拉全文解密入缓存；失败保持 [E2E] 占位 */
 const e2ePlain = ref('')
@@ -76,9 +121,13 @@ watch(
     e2ePlain.value = ''
     const it = props.item
     if (!it || it.type === 'image' || it.type === 'file') return
-    if (!isE2eItem(it.metadata)) return
+    const e2e = isE2eItem(it.metadata)
+    // 非 E2E 但列表预览（5000 字截断）小于服务端 contentSize 时，后台静默拉全文替换展示
+    const previewLen = (it.content || it.preview || '').length
+    const truncated = Number(it.contentSize || 0) > previewLen + 16
+    if (!e2e && (!truncated || it.isProtected)) return
     const plain = await fetchFullContentDecrypted(it)
-    if (plain !== null) e2ePlain.value = plain
+    if (plain !== null && props.item?.id === it.id) e2ePlain.value = plain
   },
   { immediate: true },
 )
@@ -166,6 +215,8 @@ watch(
   () => props.item?.id,
   () => {
     if (activeAiAct.value) closeDrawerAi()
+    formattedJson.value = null
+    ocrExpanded.value = false
   },
 )
 
@@ -195,10 +246,81 @@ watch(
   () => resetImgZoom(),
 )
 
-const hasImg = computed(() => !!props.item?.preview && props.item?.preview !== 'loading')
+// 行内 preview 现在是 128px 缩略图：抽屉先秒显缩略图，后台按需拉高清原图无缝替换。
+// 本地刚上传的 data: 图已是原图无需重复拉取；会话内缓存避免来回打开重复下载，卸载统一回收。
+const hiResById = new Map<string, string>()
+const detailImgUrl = ref('')
+let detailImgSeq = 0
+
+function isClearLocalImage(src: string): boolean {
+  return src.startsWith('data:image')
+}
+
+watch(
+  () => (props.item?.type === 'image' ? props.item.id : null),
+  async (id) => {
+    const seq = ++detailImgSeq
+    detailImgUrl.value = props.item?.preview && props.item.preview !== 'loading' ? props.item.preview : ''
+    const item = props.item
+    if (!id || !item || item.type !== 'image' || item.id.startsWith('local-')) return
+    if (item.content && isClearLocalImage(item.content)) {
+      detailImgUrl.value = item.content
+      return
+    }
+    const cached = hiResById.get(id)
+    if (cached) {
+      detailImgUrl.value = cached
+      return
+    }
+    try {
+      let dataUrl = ''
+      if (isE2eItem(item.metadata)) {
+        const res = await api<{ contentEncrypted?: string; metadata?: unknown }>('GET', `/api/clipboard/${item.id}`)
+        if (res.ok && res.data?.contentEncrypted) {
+          dataUrl = (await decryptIfE2e(res.data.contentEncrypted, res.data.metadata ?? item.metadata)) || ''
+        }
+      } else {
+        const res = await apiBlob('GET', `/api/media/${item.id}/download`)
+        if (res && res.ok) {
+          const blob = await res.blob()
+          if (seq === detailImgSeq && detailImgUrl.value) {
+            const objUrl = URL.createObjectURL(blob)
+            if (hiResById.size >= 12) {
+              const firstKey = hiResById.keys().next().value
+              if (firstKey && hiResById.get(firstKey)?.startsWith('blob:')) {
+                URL.revokeObjectURL(hiResById.get(firstKey)!)
+              }
+              hiResById.delete(firstKey!)
+            }
+            hiResById.set(id, objUrl)
+            if (seq === detailImgSeq) detailImgUrl.value = objUrl
+            return
+          }
+        }
+      }
+      if (dataUrl && dataUrl.startsWith('data:')) {
+        hiResById.set(id, dataUrl)
+        if (seq === detailImgSeq) detailImgUrl.value = dataUrl
+      }
+    } catch {
+      /* 拉原图失败时保留已显示的缩略图，不阻断查看 */
+    }
+  },
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  detailImgSeq++
+  for (const url of hiResById.values()) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
+  hiResById.clear()
+})
+
+const hasImg = computed(() => !!detailImgUrl.value && detailImgUrl.value !== 'loading')
 
 async function downloadImage() {
-  const src = props.item?.preview || props.item?.content
+  const src = detailImgUrl.value || props.item?.content || props.item?.preview
   if (!src) return
   if ('showSaveFilePicker' in window) {
     try {
@@ -233,6 +355,36 @@ function openInBrowser() {
   const url = (fullContent.value || '').trim().split(/\s+/)[0]
   if (url) void openUrl(url)
 }
+
+// 图片轻量 FLIP：从行内缩略图位置平滑放大到抽屉视口（无 DOM / jsdom 安全跳过）
+watch(
+  () => (props.item?.type === 'image' ? props.item.id : null),
+  async (id) => {
+    if (!id) return
+    await nextTick()
+    try {
+      const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '')
+      const source = document.querySelector(`[data-clip-id="${safeId}"] .clip-thumb img`)
+      const target = document.querySelector('.drawer-img-viewport img') as HTMLElement | null
+      if (!source || !target || typeof target.animate !== 'function') return
+      const a = source.getBoundingClientRect()
+      const b = target.getBoundingClientRect()
+      if (!a.width || !a.height || !b.width || !b.height) return
+      target.animate(
+        [
+          {
+            transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`,
+            opacity: 0.6,
+          },
+          { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+        ],
+        { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      )
+    } catch {
+      /* 降级无动画 */
+    }
+  },
+)
 </script>
 
 <template>
@@ -240,7 +392,7 @@ function openInBrowser() {
     <!-- 进场沿用 .drawer 自带的 pl-slide-l（260ms，原型既有）；Transition 主要负责退场。
          :duration 显式兜底：reduce-motion 把 transition 压到 0.01ms 时 transitionend
          仍会触发，但显式时长保证任何情况下元素都不会卡在离场状态 -->
-    <Transition name="fx-drawer" :duration="{ enter: 260, leave: 200 }">
+    <Transition name="fx-drawer" :duration="{ enter: 240, leave: 180 }">
       <!-- 原型 drawer：无遮罩，点击其他条目直接切换内容；仅 ❌ / Esc 关闭 -->
       <aside v-if="item" class="drawer" role="dialog" :aria-label="t('clip_drawer_title', '条目详情')">
         <div class="drawer-head">
@@ -279,7 +431,7 @@ function openInBrowser() {
               @pointercancel="onImgPointerUp"
             >
               <img
-                :src="item.preview"
+                :src="detailImgUrl"
                 alt=""
                 draggable="false"
                 :style="{
@@ -339,15 +491,57 @@ function openInBrowser() {
               </button>
             </div>
           </div>
-          <!-- 文本/链接/代码/文件 全文：fx/SpotlightCard 给面板加光标聚光 -->
-          <FxSpotlightCard v-else class="panel drawer-content-panel" :spotlight-color="PANEL_SPOT" :radius="160">
-            <div class="drawer-fulltext" :class="{ code: isCode }">{{ fullContent }}</div>
+          <!-- 图片 OCR 全文（可折叠）+ 复制图中文字 -->
+          <div v-if="item.type === 'image' && ocrFullText" class="drawer-ocr-panel">
+            <button type="button" class="drawer-ocr-head" @click="ocrExpanded = !ocrExpanded">
+              <span>{{ tf('ocr_in_image', '图内文字') }}</span>
+              <ChevronDown :size="14" class="drawer-ocr-chevron" :class="{ open: ocrExpanded }" />
+            </button>
+            <div v-if="ocrExpanded" class="ocr-snippet drawer-ocr-full">{{ ocrFullText }}</div>
+            <p v-else class="ocr-snippet drawer-ocr-preview">{{ ocrFullText.slice(0, 120) }}</p>
+            <button type="button" class="pl-btn pl-btn--sm" @click="copyPlainText(ocrFullText)">
+              <ClipboardType :size="13" /> {{ tf('ocr_copy', '复制图中文字') }}
+            </button>
+          </div>
+
+          <!-- 代码：高亮预览 + 格式化 JSON / 复制格式化结果 -->
+          <FxSpotlightCard
+            v-else-if="isCode"
+            class="panel drawer-content-panel"
+            :spotlight-color="PANEL_SPOT"
+            :radius="160"
+          >
+            <div class="drawer-code-toolbar">
+              <button type="button" class="pl-btn pl-btn--sm" @click="formatJsonNow">
+                <Wand2 :size="12" /> {{ tf('format_json', '格式化 JSON') }}
+              </button>
+              <button type="button" class="pl-btn pl-btn--sm" @click="copyFormattedJson">
+                <Copy :size="12" /> {{ tf('copy_formatted', '复制格式化结果') }}
+              </button>
+            </div>
+            <CodePreviewBlock
+              v-if="!formattedJson"
+              :code="fullContent"
+              :max-chars="12000"
+              class="drawer-code-block"
+            />
+            <div v-else class="drawer-fulltext code code-content drawer-code-pre">{{ formattedJson }}</div>
           </FxSpotlightCard>
 
-          <!-- 链接条目：一键跳浏览器 -->
-          <button v-if="isLinkItem" type="button" class="pl-btn pl-btn--sm drawer-link-btn" @click="openInBrowser">
-            <ExternalLink :size="13" /><span>{{ tf('open_in_browser', '在浏览器打开') }}</span>
-          </button>
+          <!-- 颜色卡 -->
+          <div v-else-if="kind === 'color'" class="panel drawer-content-panel drawer-color-panel">
+            <ColorSwatch :value="fullContent.trim()" @copy-text="copyPlainText" />
+          </div>
+
+          <!-- 链接卡：域名/路径 + 浏览器打开 + 二维码 -->
+          <div v-else-if="isLinkItem && kind === 'link'" class="panel drawer-content-panel">
+            <LinkRichCard :url="fullContent.trim()" @copy-text="copyPlainText" />
+          </div>
+
+          <!-- 普通文本 / 文件：--font-sans -->
+          <FxSpotlightCard v-else class="panel drawer-content-panel" :spotlight-color="PANEL_SPOT" :radius="160">
+            <div class="drawer-fulltext">{{ formattedJson ?? fullContent }}</div>
+          </FxSpotlightCard>
 
           <div class="drawer-badges">
             <span class="badge" :class="meta.badge">{{ meta.label }}</span>
@@ -410,6 +604,104 @@ function openInBrowser() {
 </template>
 
 <style scoped>
+.drawer {
+  animation: drawer-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+.fx-drawer-leave-active {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-in;
+}
+.fx-drawer-leave-to {
+  transform: translateX(24px);
+  opacity: 0;
+}
+.drawer-fulltext {
+  font-family: var(--font-sans, inherit);
+}
+.drawer-fulltext.code {
+  font-family: var(--font-mono, monospace);
+}
+.drawer-code-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.drawer-code-block {
+  max-height: 24em;
+  -webkit-line-clamp: unset;
+  overflow: auto;
+  font-size: 12.5px;
+}
+.drawer-code-pre {
+  max-height: 24em;
+  overflow: auto;
+  margin-top: 0;
+}
+.drawer-color-panel {
+  padding: 14px;
+}
+.drawer-ocr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.drawer-ocr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+}
+.drawer-ocr-chevron {
+  transition: transform 180ms var(--ease);
+}
+.drawer-ocr-chevron.open {
+  transform: rotate(180deg);
+}
+.drawer-ocr-preview {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.drawer-ocr-full {
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+  line-height: 1.6;
+  max-height: 240px;
+  overflow: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    animation: none;
+  }
+}
 /* fx/StarBorder 包住抽屉底部「复制」主操作：外层占满剩余宽度，按钮本体撑满 */
 .drawer-copy-border {
   flex: 1;

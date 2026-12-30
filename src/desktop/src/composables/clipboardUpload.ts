@@ -351,16 +351,20 @@ export async function ensureDeviceId(): Promise<string | null> {
   return null
 }
 
-export async function uploadToServer(content: string, type: ClipItem['type'] = 'text', html?: string) {
+export async function uploadToServer(
+  content: string,
+  type: ClipItem['type'] = 'text',
+  html?: string,
+): Promise<boolean> {
   const hash = simpleHash(content)
-  if (recentUploadHashes.has(hash) && Date.now() - (recentUploadHashes.get(hash) || 0) < HASH_TTL) return
+  if (recentUploadHashes.has(hash) && Date.now() - (recentUploadHashes.get(hash) || 0) < HASH_TTL) return false
   recentUploadHashes.set(hash, Date.now())
 
   // 超大文本提前拒绝，避免卡主线程 + 413 异常被闷掉
   if (content.length > MAX_TEXT_UPLOAD_SIZE) {
     console.warn('[Clipboard] text too large, skipping upload:', content.length)
     toast.show(t('text_too_large', { n: Math.round(MAX_TEXT_UPLOAD_SIZE / 1024 / 1024) }), 'warning')
-    return
+    return false
   }
 
   // 立即添加到本地列表（乐观更新）
@@ -395,7 +399,7 @@ export async function uploadToServer(content: string, type: ClipItem['type'] = '
       totalItems.value = Math.max(0, totalItems.value - 1)
       mainTotalItems.value = Math.max(0, mainTotalItems.value - 1)
     }
-    return
+    return false
   }
   // B6：E2E 开启且收件人公钥可得 → 密文入库 + [E2E] 占位；无收件人回退明文（协议 §5）；
   // Rust 原语失败 fail-closed——中止发送，绝不把用户要加密的内容按明文发出。
@@ -411,7 +415,7 @@ export async function uploadToServer(content: string, type: ClipItem['type'] = '
         totalItems.value = Math.max(0, totalItems.value - 1)
         mainTotalItems.value = Math.max(0, mainTotalItems.value - 1)
       }
-      return
+      return false
     }
   }
   const uploadPayload: Record<string, any> = {
@@ -433,7 +437,7 @@ export async function uploadToServer(content: string, type: ClipItem['type'] = '
         localItem.id = res.data.id
         cacheContent(res.data.id, content)
       }
-      return
+      return true
     }
     // 上传失败：从本地列表移除乐观项，避免残留脏数据，并回滚计数
     if (!isArchiveView) {
@@ -455,6 +459,7 @@ export async function uploadToServer(content: string, type: ClipItem['type'] = '
     }
     toast.show(t('text_upload_failed') + (e?.message ? `: ${e.message}` : ''), 'error')
   }
+  return false
 }
 
 export async function uploadImageToServer(dataUrl: string, contentHash?: string) {

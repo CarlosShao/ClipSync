@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FxPageHeader from '@/components/fx/FxPageHeader.vue'
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onActivated, onUnmounted, nextTick, type Component } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 // 页内小功能提示词按界面语言取（zh/en 双份一处维护 + 末尾语言要求）
 import { inlinePromptFor } from '@/utils/inlinePrompts'
@@ -42,8 +42,15 @@ import PricingSubPage from './settings-dialog/sub-pages/PricingSubPage.vue'
 import BillingSubPage from './settings-dialog/sub-pages/BillingSubPage.vue'
 import InlineAiCard from '@/components/ai/InlineAiCard.vue'
 import { useInlineAi } from '@/composables/useInlineAi'
-import { useSettingsSearch } from './useSettingsSearch'
+import { useSettingsSearch, type SearchRow } from './useSettingsSearch'
 import FxSelectionRing from '@/components/fx/FxSelectionRing.vue'
+import {
+  SUB_PAGE_REGISTRY,
+  SUB_PAGE_HOME_SECTION,
+  parsePendingSettingsSection,
+  resolveInitialSection,
+  type PendingSettingsTarget,
+} from './settingsSection'
 
 const { t, tf, currentLang } = useI18n()
 const { can } = useMenuAccess()
@@ -193,56 +200,77 @@ const sections = computed<Section[]>(() => {
 })
 
 const activeSubPage = ref('')
-const subPageRegistry: Record<string, string> = {
-  themes: 'sg_theme',
-  shortcuts: 'sg_kb_shortcuts',
-  security: 'sg_2fa',
-  sessions: 'sg_sessions',
-  notifications: 'sg_notifp',
-  export: 'sg_export',
-  feedback: 'fb_title',
-  pricing: 'sg_current_plan',
-  billing: 'sg_billing',
-}
+const subPageRegistry = SUB_PAGE_REGISTRY
 const subPageLabel = computed(() => {
   const entry = subPageRegistry[activeSubPage.value]
   return entry ? t(entry) : activeSubPage.value
 })
 
-// 从哪个设置分节进入的子页，返回时回到那个锚点（而不是滚回顶部误显「关于」）
-const returnSection = ref('general')
+const SECTION_COMPONENTS: Record<string, Component> = {
+  general: GeneralSettings,
+  appearance: AppearanceSettings,
+  shortcuts: ShortcutsSettings,
+  vars: TemplateVarsSettings,
+  ai: AIProviderSettings,
+  workflow: WorkflowRuleSettings,
+  subscription: SubscriptionSettings,
+  data: DataSettings,
+  privacy: PrivacySettings,
+  about: AboutView,
+}
+
+const SUB_PAGE_COMPONENTS: Record<string, Component> = {
+  themes: ThemeSubPage,
+  shortcuts: ShortcutsSubPage,
+  security: SecuritySubPage,
+  sessions: SessionsSubPage,
+  notifications: NotificationsSubPage,
+  export: ExportSubPage,
+  feedback: FeedbackSubPage,
+  pricing: PricingSubPage,
+  billing: BillingSubPage,
+}
+
+const rootRef = ref<HTMLElement | null>(null)
+const activeSection = ref(resolveInitialSection(window.location.search, window.location.hash))
+const currentSectionMeta = computed(
+  () => sections.value.find((s) => s.key === activeSection.value) || sections.value[0],
+)
+const currentPanel = computed(() => {
+  const allowed = sections.value.some((s) => s.key === activeSection.value)
+  return (allowed && SECTION_COMPONENTS[activeSection.value]) || GeneralSettings
+})
+const currentSubPageComponent = computed(() => SUB_PAGE_COMPONENTS[activeSubPage.value] || null)
+
+// 从哪个设置分节进入的子页，返回时回到那个分类（不滚动找旧锚点）
+const returnSection = ref(activeSection.value)
 function openSubPage(page: string) {
-  returnSection.value = activeSection.value
+  if (!(page in SUB_PAGE_COMPONENTS)) return
+  returnSection.value = SUB_PAGE_HOME_SECTION[page] || activeSection.value
+  if (SUB_PAGE_HOME_SECTION[page]) activeSection.value = SUB_PAGE_HOME_SECTION[page]
   activeSubPage.value = page
-  // 主列表会被整块卸载，搜索结果里的 DOM 引用随之失效——顺手清掉
   clearSearch()
 }
 function goBack() {
   activeSubPage.value = ''
-  const target = returnSection.value
-  nextTick(() => {
-    const el = rootRef.value?.querySelector('#sec-' + target)
-    if (el) {
-      activeSection.value = target
-      el.scrollIntoView({ block: 'start' })
-    } else {
-      rootRef.value?.scrollTo({ top: 0 })
-    }
-  })
+  if (returnSection.value) activeSection.value = returnSection.value
+  rootRef.value?.scrollTo({ top: 0 })
 }
-
-// 锚点导航 + 滚动联动高亮
-// 用滚动监听而非 IntersectionObserver：IO 的 root 必须是真正的滚动容器，
-// 一旦容器判断失误 observer 就再也不触发（表现为高亮卡死在第一项）。
-const rootRef = ref<HTMLElement | null>(null)
-const activeSection = ref('general')
 
 function scrollToSection(key: string) {
+  if (!sections.value.some((s) => s.key === key)) return
+  activeSubPage.value = ''
   activeSection.value = key
-  rootRef.value?.querySelector('#sec-' + key)?.scrollIntoView({ block: 'start' })
+  rootRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// 顶部全文搜索：直接扫 .set-content 里已渲染的设置行（详见 useSettingsSearch）
+// 跨分类搜索补充索引：未挂载分类也能被分组名/描述搜到并切过去
+const extraSearchRows = (): SearchRow[] =>
+  sections.value.flatMap((s) => [
+    { label: s.label, hint: '', sectionKey: s.key, sectionLabel: s.label },
+    { label: s.desc, hint: '', sectionKey: s.key, sectionLabel: s.label },
+  ])
+
 const contentRef = ref<HTMLElement | null>(null)
 const searchWrapRef = ref<HTMLElement | null>(null)
 const {
@@ -261,37 +289,43 @@ const {
   scroller: rootRef,
   wrap: searchWrapRef,
   scrollToSection,
+  extraRows: extraSearchRows,
 })
 
-// 原型逻辑：区块顶边越过滚动区上方 96px 判定线即成为当前项；滚到底时强制末项。
-// 判定线用固定小偏移而非 35% 视口高：短分组（如「订阅与账单」只有两行）返回时
-// 整组都落在 35% 带内，高亮会被后面的分组抢走（2026-09-19 用户实测：从账单历史
-// 返回后锚点错选「安全设置」）。scrollToSection/goBack 都是 block:'start' 对齐
-// 顶边，96px 带保证被导航的那个分组胜出。
-function updateActiveSection() {
-  const root = rootRef.value
-  if (!root) return
-  const band = root.getBoundingClientRect().top + 96
-  let current = sections.value[0]?.key ?? 'general'
-  for (const s of sections.value) {
-    const el = root.querySelector('#sec-' + s.key) as HTMLElement | null
-    if (el && el.getBoundingClientRect().top <= band) current = s.key
-  }
-  if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
-    current = sections.value[sections.value.length - 1]?.key ?? current
-  }
-  activeSection.value = current
+function applyPendingTarget(target: PendingSettingsTarget) {
+  if (!sections.value.some((s) => s.key === target.section)) return
+  activeSection.value = target.section
+  activeSubPage.value = target.subPage && target.subPage in SUB_PAGE_COMPONENTS ? target.subPage : ''
+  rootRef.value?.scrollTo({ top: 0 })
 }
 
-function onSettingsScroll() {
-  updateActiveSection()
+function consumePendingSettingsSection() {
+  try {
+    const raw = sessionStorage.getItem('clipsync-pending-settings-section')
+    if (!raw) return
+    sessionStorage.removeItem('clipsync-pending-settings-section')
+    const target = parsePendingSettingsSection(raw, sections.value.map((s) => s.key))
+    if (target) applyPendingTarget(target)
+  } catch {
+    /* sessionStorage 不可用时不阻塞设置页 */
+  }
+}
+
+// 契约 SPEC §9.2：handler 只读并消费 sessionStorage，不重新 dispatch 事件
+function onOpenSettingsSection() {
+  consumePendingSettingsSection()
 }
 
 onMounted(() => {
-  rootRef.value?.addEventListener('scroll', onSettingsScroll, { passive: true })
-  nextTick(updateActiveSection)
+  consumePendingSettingsSection()
+  window.addEventListener('clipsync:open-settings-section', onOpenSettingsSection)
 })
-onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll))
+onActivated(() => {
+  consumePendingSettingsSection()
+})
+onUnmounted(() => {
+  window.removeEventListener('clipsync:open-settings-section', onOpenSettingsSection)
+})
 </script>
 
 <template>
@@ -385,89 +419,89 @@ onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll)
       </div>
 
       <!-- A5 内联结果卡：审查设置（结构化建议，warn/risk 可跳转分节；不进侧栏消息流） -->
-      <InlineAiCard
-        v-if="showReview && !activeSubPage"
-        class="set-review-card"
-        :title="tf('set_ai_review', '审查设置')"
-        :status="reviewAi.status.value"
-        :text="reviewAi.text.value"
-        :error="reviewAi.error.value"
-        closable
-        @close="closeReview"
-        @retry="runReview"
-      >
-        <template v-if="reviewItems" #body>
-          <ul class="review-list">
-            <li v-for="(it, i) in reviewItems" :key="i" class="review-item" :class="'lv-' + it.level">
-              <span class="review-dot" />
-              <span class="review-advice">{{ it.advice }}</span>
-              <button
-                v-if="it.level !== 'ok'"
-                type="button"
-                class="pl-btn pl-btn--sm review-goto"
-                @click="gotoSection(it.key)"
-              >
-                {{ tf('inline_ai_goto_setting', '前往设置') }}
-              </button>
-            </li>
-          </ul>
-        </template>
-      </InlineAiCard>
+      <Transition name="settings-panel">
+        <InlineAiCard
+          v-if="showReview && !activeSubPage"
+          class="set-review-card"
+          :title="tf('set_ai_review', '审查设置')"
+          :status="reviewAi.status.value"
+          :text="reviewAi.text.value"
+          :error="reviewAi.error.value"
+          closable
+          @close="closeReview"
+          @retry="runReview"
+        >
+          <template v-if="reviewItems" #body>
+            <ul class="review-list">
+              <li v-for="(it, i) in reviewItems" :key="i" class="review-item" :class="'lv-' + it.level">
+                <span class="review-dot" />
+                <span class="review-advice">{{ it.advice }}</span>
+                <button
+                  v-if="it.level !== 'ok'"
+                  type="button"
+                  class="pl-btn pl-btn--sm review-goto"
+                  @click="gotoSection(it.key)"
+                >
+                  {{ tf('inline_ai_goto_setting', '前往设置') }}
+                </button>
+              </li>
+            </ul>
+          </template>
+        </InlineAiCard>
+      </Transition>
 
-      <!-- 子页：页内替换视图（不弹窗） -->
-      <template v-if="activeSubPage">
-        <ThemeSubPage v-if="activeSubPage === 'themes'" @back="goBack" />
-        <ShortcutsSubPage v-else-if="activeSubPage === 'shortcuts'" @back="goBack" />
-        <SecuritySubPage v-else-if="activeSubPage === 'security'" @back="goBack" />
-        <SessionsSubPage v-else-if="activeSubPage === 'sessions'" @back="goBack" />
-        <NotificationsSubPage v-else-if="activeSubPage === 'notifications'" @back="goBack" />
-        <ExportSubPage v-else-if="activeSubPage === 'export'" @back="goBack" />
-        <FeedbackSubPage v-else-if="activeSubPage === 'feedback'" @back="goBack" />
-        <PricingSubPage
-          v-else-if="activeSubPage === 'pricing'"
-          @back="goBack"
-          @open-modal="(type) => emit('open-modal', type)"
-        />
-        <BillingSubPage v-else-if="activeSubPage === 'billing'" @back="goBack" />
-      </template>
-
-      <!-- 原型排版：左锚点导航 + 右分组堆叠 -->
-      <div v-else class="set-layout">
-        <nav class="set-nav" :aria-label="t('sg_title', '设置')">
-          <!-- 滑动选中胶囊：原来 .set-nav a.active 的静态 accent-light 底已从 prototype-v2.css 撤掉，
-               改由这个会滑动的 fill 胶囊承担（文字/图标转 accent 的状态变化保留）。
-               .set-nav 自身是 position: sticky，已经是定位元素，可直接当环的定位基准。
-               activeSection 由滚动监听更新，所以夹在中间的 section 会一个个划过去 → 胶囊也跟着滑。 -->
-          <FxSelectionRing :active="activeSection" variant="fill" bar :revision="sections.length" />
-          <a
-            v-for="s in sections"
-            :key="s.key"
-            :data-ring-key="s.key"
-            :class="{ active: activeSection === s.key }"
-            @click.prevent="scrollToSection(s.key)"
-          >
-            <component :is="s.icon" :size="13" /><span>{{ s.label }}</span>
-          </a>
-        </nav>
-
-        <div ref="contentRef" class="set-content">
-          <section v-for="s in sections" :id="'sec-' + s.key" :key="s.key" class="set-group">
-            <h3 class="gt">{{ s.label }}</h3>
-            <p class="gd">{{ s.desc }}</p>
-
-            <GeneralSettings v-if="s.key === 'general'" @open-sub-page="openSubPage" />
-            <AppearanceSettings v-else-if="s.key === 'appearance'" @open-sub-page="openSubPage" />
-            <ShortcutsSettings v-else-if="s.key === 'shortcuts'" @open-sub-page="openSubPage" />
-            <TemplateVarsSettings v-else-if="s.key === 'vars'" />
-            <AIProviderSettings v-else-if="s.key === 'ai'" />
-            <WorkflowRuleSettings v-else-if="s.key === 'workflow'" />
-            <SubscriptionSettings v-else-if="s.key === 'subscription'" @open-sub-page="openSubPage" />
-            <DataSettings v-else-if="s.key === 'data'" @open-sub-page="openSubPage" />
-            <PrivacySettings v-else-if="s.key === 'privacy'" @open-sub-page="openSubPage" />
-            <AboutView v-else-if="s.key === 'about'" />
-          </section>
+      <!-- 子页：在当前分类内平滑替换，可返回 -->
+      <Transition name="settings-panel" mode="out-in">
+        <div v-if="activeSubPage && currentSubPageComponent" key="subpage" class="set-subpage">
+          <component
+            :is="currentSubPageComponent"
+            :key="activeSubPage"
+            @back="goBack"
+            @open-modal="(type: string) => emit('open-modal', type)"
+          />
         </div>
-      </div>
+
+        <!-- 单面板设置：左侧分类单选，右侧只渲染当前分类 -->
+        <div v-else class="set-layout" key="panels">
+          <nav class="set-nav" :aria-label="t('sg_title', '设置')">
+            <FxSelectionRing :active="activeSection" variant="fill" bar :revision="sections.length" />
+            <a
+              v-for="s in sections"
+              :key="s.key"
+              :data-ring-key="s.key"
+              :class="{ active: activeSection === s.key }"
+              role="button"
+              tabindex="0"
+              :aria-current="activeSection === s.key ? 'true' : undefined"
+              @click.prevent="scrollToSection(s.key)"
+              @keydown.enter.prevent="scrollToSection(s.key)"
+            >
+              <component :is="s.icon" :size="13" /><span>{{ s.label }}</span>
+            </a>
+          </nav>
+
+          <div ref="contentRef" class="set-content">
+            <Transition name="settings-panel" mode="out-in">
+              <section
+                v-if="currentSectionMeta"
+                :id="'sec-' + currentSectionMeta.key"
+                :key="currentSectionMeta.key"
+                class="set-group"
+              >
+                <h3 class="gt">{{ currentSectionMeta.label }}</h3>
+                <p class="gd">{{ currentSectionMeta.desc }}</p>
+                <KeepAlive>
+                  <component
+                    :is="currentPanel"
+                    @open-sub-page="openSubPage"
+                    @open-modal="(type: string) => emit('open-modal', type)"
+                  />
+                </KeepAlive>
+              </section>
+            </Transition>
+          </div>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>
@@ -476,6 +510,27 @@ onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll)
 .settings-page {
   height: 100%;
   overflow-y: auto;
+}
+.settings-panel-enter-active,
+.settings-panel-leave-active {
+  transition:
+    opacity var(--ease-d, 180ms) var(--ease),
+    transform var(--ease-d, 180ms) var(--ease);
+}
+.settings-panel-enter-from,
+.settings-panel-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel-enter-active,
+  .settings-panel-leave-active {
+    transition: none;
+  }
+  .settings-panel-enter-from,
+  .settings-panel-leave-to {
+    transform: none;
+  }
 }
 /* A5 审查设置：按钮激活态 + 结果卡与结构化建议清单 */
 .pl-btn--on {
@@ -672,9 +727,14 @@ onUnmounted(() => rootRef.value?.removeEventListener('scroll', onSettingsScroll)
 /* 搜索结果命中行的临时高亮：节点由子组件渲染，需要 :deep() 穿透 */
 .set-content :deep(.set-search-hit) {
   border-radius: var(--radius-sm);
-  outline: 2px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
   background: var(--accent-light);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
+  transition:
+    outline-color 180ms var(--ease),
+    background-color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
 }
 .set-content :deep(h3.gt.set-search-hit) {
   outline-offset: 0;

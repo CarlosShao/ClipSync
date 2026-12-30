@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from '@/composables/useI18n'
+import { useClipboardStack } from '@/composables/useClipboardStack'
 import { useClipboard, type ClipboardFilter } from '@/composables/useClipboard'
 import { useSearchHistory } from '@/composables/useSearchHistory'
 import SearchHistoryDropdown from './SearchHistoryDropdown.vue'
@@ -25,6 +26,8 @@ import {
   Calendar,
   History,
   Wifi,
+  Layers,
+  ChevronDown,
 } from 'lucide-vue-next'
 import { Trash2 as TrashIcon } from 'lucide-vue-next'
 import { getClipboardStats, type ClipboardStats } from '@/api/clipboard'
@@ -32,7 +35,6 @@ import { useDevice } from '@/composables/useDevice'
 import CountUp from '@/components/fx/CountUp.vue'
 import FxRubberSegment from '@/components/fx/FxRubberSegment.vue'
 import FxJellyRadio from '@/components/fx/FxJellyRadio.vue'
-import FxPageHeader from '@/components/fx/FxPageHeader.vue'
 import FxSpotlightCard from '@/components/fx/FxSpotlightCard.vue'
 import StarBorder from '@/components/fx/StarBorder.vue'
 
@@ -55,10 +57,34 @@ const emit = defineEmits<{
   'summarize-today': []
 }>()
 
-const { t, tf } = useI18n()
+const { t, tf, currentLang } = useI18n()
 const clip = useClipboard()
 const sh = useSearchHistory()
 const device = useDevice()
+const stack = useClipboardStack()
+
+const STATS_EXPAND_KEY = 'clipsync-stats-expanded'
+const statsExpanded = ref(false)
+try {
+  statsExpanded.value = sessionStorage.getItem(STATS_EXPAND_KEY) === '1'
+} catch {
+  statsExpanded.value = false
+}
+function toggleStatsExpanded() {
+  statsExpanded.value = !statsExpanded.value
+  try {
+    sessionStorage.setItem(STATS_EXPAND_KEY, statsExpanded.value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
+const statsStripSummary = computed(() =>
+  tf('stats_strip_summary', '今日 {today} 条 · 本周 {week} 条 · 收藏 {favorites}', {
+    today: stats.value?.today ?? 0,
+    week: stats.value?.week ?? 0,
+    favorites: stats.value?.favorites ?? 0,
+  }),
+)
 
 // 原型 v1 统计卡：今日/昨日/本周/收藏/置顶（服务端聚合），总数变化即刷新
 const stats = ref<ClipboardStats | null>(null)
@@ -173,12 +199,90 @@ function clearSearch() {
 <template>
   <!-- v2 原型排版：page-head（标题/副题/动作） + 筛选行（搜索 + 类型 chips + 视图分段 + 批量） -->
   <div class="page-inner">
-    <div class="page-head">
-      <FxPageHeader
-        eyebrow="Clipboard Stream"
-        :title="t('nav_clipboard')"
-        :subtitle="t('page_sub_clip', '跨设备实时同步 · 本地加密存储 · 保留 30 天')"
-      />
+    <!-- 去仪表盘化：一行实时状态细带（默认收起 4 张统计大卡）+ 独立动作行 -->
+    <div class="clip-status-bar">
+      <div class="clip-status-info">
+        <span class="clip-online-dot" aria-hidden="true" />
+        <span class="clip-online-text">{{
+          tf('stats_online_devices', '{n} 台设备在线', { n: onlineDeviceCount })
+        }}</span>
+        <span class="clip-status-sep">·</span>
+        <span class="clip-status-summary">{{ statsStripSummary }}</span>
+      </div>
+      <div class="clip-status-btns">
+        <button
+          type="button"
+          class="pl-btn pl-btn--sm clip-stats-toggle"
+          :class="{ 'pl-btn--on': stack.enabled.value }"
+          :title="tf('stack_toggle_hint', '开启自动收集最近复制并显示粘贴队列')"
+          :aria-pressed="stack.enabled.value ? 'true' : 'false'"
+          @click="stack.toggle()"
+        >
+          <Layers :size="13" />
+          <span>{{ tf('stack_title', '粘贴队列') }}</span>
+          <span v-if="stack.items.value.length" class="clip-stack-badge">{{ stack.items.value.length }}</span>
+        </button>
+        <button
+          type="button"
+          class="pl-btn pl-btn--sm clip-stats-toggle"
+          :aria-expanded="statsExpanded ? 'true' : 'false'"
+          @click="toggleStatsExpanded"
+        >
+          <span>{{ statsExpanded ? tf('stats_collapse', '收起统计') : tf('stats_details', '统计详情') }}</span>
+          <ChevronDown :size="13" class="clip-stats-chevron" :class="{ open: statsExpanded }" />
+        </button>
+      </div>
+    </div>
+
+    <Transition name="stats-expand">
+      <div v-if="statsExpanded" class="clip-stats-clip">
+        <div class="clip-stats reveal-stagger">
+          <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
+            <span class="clip-stat-k"><Calendar :size="12" />{{ tf('stats_today', '今日新增') }}</span>
+            <span class="clip-stat-v"
+              ><CountUp v-if="stats?.today != null" :key="stats.today" :to="stats.today" :duration="0.9" /><template
+                v-else
+                >—</template
+              ><em>{{ tf('stats_unit_tiao', '条') }}</em></span
+            >
+            <span class="clip-stat-d">{{ todayDelta }}</span>
+          </FxSpotlightCard>
+          <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
+            <span class="clip-stat-k"><History :size="12" />{{ tf('stats_week', '本周累计') }}</span>
+            <span class="clip-stat-v"
+              ><CountUp v-if="stats?.week != null" :key="stats.week" :to="stats.week" :duration="0.9" /><template v-else
+                >—</template
+              ><em>{{ tf('stats_unit_tiao', '条') }}</em></span
+            >
+            <span class="clip-stat-d">{{ tf('stats_week_sub', '自然周 · 实时同步') }}</span>
+          </FxSpotlightCard>
+          <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
+            <span class="clip-stat-k"><Star :size="12" />{{ t('nav_favorites') }}</span>
+            <span class="clip-stat-v"
+              ><CountUp
+                v-if="stats?.favorites != null"
+                :key="stats.favorites"
+                :to="stats.favorites"
+                :duration="0.9"
+              /><template v-else>—</template><em>{{ tf('stats_unit_tiao', '条') }}</em></span
+            >
+            <span class="clip-stat-d">{{ tf('stats_fav_sub', '{n} 条置顶', { n: stats?.pinned ?? 0 }) }}</span>
+          </FxSpotlightCard>
+          <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
+            <span class="clip-stat-k"><Wifi :size="12" />{{ tf('stats_devices', '在线设备') }}</span>
+            <span class="clip-stat-v"
+              ><CountUp :key="onlineDeviceCount" :to="onlineDeviceCount" :duration="0.9" /><em>{{
+                tf('stats_unit_tai', '台')
+              }}</em></span
+            >
+            <span class="clip-stat-d">{{ tf('stats_dev_sub', '端到端加密 · 实时同步') }}</span>
+          </FxSpotlightCard>
+        </div>
+      </div>
+    </Transition>
+
+    <div class="page-head clip-head-row">
+      <span class="clip-head-label">{{ currentLang === 'zh' ? '实时剪贴流' : 'Live clipboard stream' }}</span>
       <div class="page-acts">
         <button
           v-if="view !== 'archive' && aiEnabled"
@@ -213,57 +317,14 @@ function clearSearch() {
       </div>
     </div>
 
-    <!-- 原型 v1 统计卡：真实服务端数据；fx/SpotlightCard 给每张卡加光标聚光 -->
-    <div class="clip-stats reveal-stagger">
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
-        <span class="clip-stat-k"><Calendar :size="12" />{{ tf('stats_today', '今日新增') }}</span>
-        <span class="clip-stat-v"
-          ><CountUp v-if="stats?.today != null" :key="stats.today" :to="stats.today" :duration="0.9" /><template v-else
-            >—</template
-          ><em>{{ tf('stats_unit_tiao', '条') }}</em></span
-        >
-        <span class="clip-stat-d">{{ todayDelta }}</span>
-      </FxSpotlightCard>
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
-        <span class="clip-stat-k"><History :size="12" />{{ tf('stats_week', '本周累计') }}</span>
-        <span class="clip-stat-v"
-          ><CountUp v-if="stats?.week != null" :key="stats.week" :to="stats.week" :duration="0.9" /><template v-else
-            >—</template
-          ><em>{{ tf('stats_unit_tiao', '条') }}</em></span
-        >
-        <span class="clip-stat-d">{{ tf('stats_week_sub', '自然周 · 实时同步') }}</span>
-      </FxSpotlightCard>
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
-        <span class="clip-stat-k"><Star :size="12" />{{ t('nav_favorites') }}</span>
-        <span class="clip-stat-v"
-          ><CountUp
-            v-if="stats?.favorites != null"
-            :key="stats.favorites"
-            :to="stats.favorites"
-            :duration="0.9"
-          /><template v-else>—</template><em>{{ tf('stats_unit_tiao', '条') }}</em></span
-        >
-        <span class="clip-stat-d">{{ tf('stats_fav_sub', '{n} 条置顶', { n: stats?.pinned ?? 0 }) }}</span>
-      </FxSpotlightCard>
-      <FxSpotlightCard class="clip-stat" :spotlight-color="STAT_SPOT" :radius="150">
-        <span class="clip-stat-k"><Wifi :size="12" />{{ tf('stats_devices', '在线设备') }}</span>
-        <span class="clip-stat-v"
-          ><CountUp :key="onlineDeviceCount" :to="onlineDeviceCount" :duration="0.9" /><em>{{
-            tf('stats_unit_tai', '台')
-          }}</em></span
-        >
-        <span class="clip-stat-d">{{ tf('stats_dev_sub', '端到端加密 · 实时同步') }}</span>
-      </FxSpotlightCard>
-    </div>
-
-    <div class="clip-filter-row">
+    <div class="clip-filter-row clip-filter-primary">
       <div class="pl-search clip-search">
         <Search :size="14" />
         <input
           v-model="searchInput"
           type="text"
-          :placeholder="t('search_ph')"
-          :aria-label="t('search_ph')"
+          :placeholder="tf('search_ph_clip', '搜索剪贴内容…（支持图内文字）')"
+          :aria-label="tf('search_ph_clip', '搜索剪贴内容…（支持图内文字）')"
           @focus="onSearchFocus"
           @blur="onSearchBlur"
           @keyup.enter="commitSearch()"
@@ -304,7 +365,9 @@ function clearSearch() {
         :aria-label="t('filter_label', '筛选')"
         @change="(v: string) => clip.setFilter(v as ClipboardFilter)"
       />
+    </div>
 
+    <div class="clip-filter-row clip-filter-secondary">
       <!-- 视图切换：Rubber Segment（vue-bits Micro/RubberSegment）—— 指示块带橡皮筋拉伸/挤压，
            拖拽与点击都能切换。原来 .seg 的静态 .active 白底已撤掉（指示器唯一化）。
            配色对齐原 .seg 用的 token：track=--bg-hover / thumb=--bg-surface。 -->
@@ -373,22 +436,130 @@ function clearSearch() {
   /* 顶部只留一口气：眉题贴近标题栏，不再大片留白 */
   padding: 10px 28px 0;
 }
-/* 原型 v1 统计卡 */
+.clip-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 0 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.clip-status-info,
+.clip-status-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.clip-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success, #22c55e);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success, #22c55e) 45%, transparent);
+  animation: clip-online-pulse 2.4s ease-out infinite;
+  flex: none;
+}
+@keyframes clip-online-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success, #22c55e) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.clip-online-text {
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.clip-status-sep {
+  color: var(--text-tertiary);
+}
+.clip-status-summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.clip-stack-badge {
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.clip-stats-chevron {
+  transition: transform 180ms var(--ease);
+}
+.clip-stats-chevron.open {
+  transform: rotate(180deg);
+}
+.stats-expand-enter-active,
+.stats-expand-leave-active {
+  transition:
+    max-height 240ms var(--ease),
+    opacity 180ms var(--ease);
+  overflow: hidden;
+}
+.stats-expand-enter-from,
+.stats-expand-leave-to {
+  max-height: 0;
+  opacity: 0;
+}
+.stats-expand-enter-to,
+.stats-expand-leave-from {
+  max-height: 180px;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clip-online-dot {
+    animation: none;
+  }
+  .stats-expand-enter-active,
+  .stats-expand-leave-active {
+    transition: opacity 80ms linear;
+  }
+}
+.clip-head-row {
+  margin-bottom: 10px !important;
+  min-height: 28px;
+}
+.clip-head-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+.page-acts {
+  flex-wrap: wrap;
+}
+/* 原型 v1 统计卡：默认收起，展开后扁平精致少阴影 */
 .clip-stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  padding-bottom: 16px;
+  gap: 10px;
+  padding: 6px 0 12px;
 }
 .clip-stat {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px;
-  background: var(--bg-surface);
+  gap: 2px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
+}
+.clip-stat-v {
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
 }
 /* fx/StarBorder 包住主 CTA：外层只负责 2px 光带，按钮外观仍是 .pl-btn--acc */
 .toolbar-cta-border {
@@ -427,9 +598,28 @@ function clearSearch() {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* 原型：搜索 + 类型 chips + 分段 + 批量选择 恒在一行 */
   flex-wrap: nowrap;
-  padding-bottom: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 10px;
+}
+.clip-filter-row::-webkit-scrollbar {
+  display: none;
+}
+.clip-filter-primary {
+  padding-bottom: 8px;
+}
+.clip-filter-secondary {
+  padding-bottom: 12px;
+}
+.clip-filter-secondary :deep(.clip-view-seg),
+.clip-type-radio {
+  flex: none;
+}
+@media (max-width: 860px) {
+  .clip-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 .clip-search {
   flex: 1 1 200px;

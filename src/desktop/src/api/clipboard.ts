@@ -2,16 +2,47 @@ import { api } from './client'
 
 export interface ServerClipItem {
   id: string
-  type: string
-  content: string
+  type?: string
+  contentType?: string
+  content?: string
+  contentPreview?: string
   preview?: string
-  sourceDevice?: { name: string }
+  ocrText?: string
+  sourceDevice?: { id?: string; name?: string }
+  sourceDeviceId?: string
   deviceName?: string
   createdAt: string
+  updatedAt?: string
+  archived?: boolean
+  isFavorite?: boolean
+  metadata?: Record<string, unknown> | string
 }
 
 export function fetchClips() {
   return api<{ items: ServerClipItem[] }>('GET', '/api/clipboard')
+}
+
+export interface ClipboardChangesResponse {
+  items: ServerClipItem[]
+  deletedIds: string[]
+  serverTime: string
+  hasMore: boolean
+}
+
+/** 可选增量端点（T1）：字段不完整时返回 null，调用方回退 syncDeletions + 首页合并 */
+export async function fetchClipboardChanges(since: string, limit = 100): Promise<ClipboardChangesResponse | null> {
+  try {
+    const res = await api<ClipboardChangesResponse>(
+      'GET',
+      `/api/clipboard/changes?since=${encodeURIComponent(since)}&limit=${limit}`,
+    )
+    if (!res.ok || !res.data) return null
+    const d = res.data as any
+    if (!Array.isArray(d.items) || !Array.isArray(d.deletedIds) || typeof d.serverTime !== 'string') return null
+    return { items: d.items, deletedIds: d.deletedIds, serverTime: d.serverTime, hasMore: !!d.hasMore }
+  } catch {
+    return null
+  }
 }
 
 export interface ClipboardStats {

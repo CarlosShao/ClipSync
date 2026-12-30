@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import 'package:clipsync_mobile/theme/tokens_v2.dart';
 
@@ -57,14 +58,26 @@ class SwipeActionRow extends StatefulWidget {
 
 class _SwipeActionRowState extends State<SwipeActionRow>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: AppMotionV2.normal,
-  );
+  late final AnimationController _controller =
+      AnimationController.unbounded(vsync: this);
 
   double _dragOffset = 0.0;
 
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() {
+      if (_animatingOffset) {
+        setState(() => _dragOffset = _controller.value);
+      }
+    });
+  }
+
+  bool _animatingOffset = false;
+
   void _onHorizontalDragUpdate(DragUpdateDetails details) {
+    _controller.stop();
+    _animatingOffset = false;
     // 若对应方向未配置回调，则限制反方向滑动
     final double delta = details.primaryDelta ?? 0.0;
     final double next = _dragOffset + delta;
@@ -80,23 +93,32 @@ class _SwipeActionRowState extends State<SwipeActionRow>
   }
 
   void _onHorizontalDragEnd(DragEndDetails details) {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (_dragOffset > widget.threshold && widget.onSwipeRight != null) {
       widget.onSwipeRight!();
     } else if (_dragOffset < -widget.threshold && widget.onSwipeLeft != null) {
       widget.onSwipeLeft!();
     }
-    _resetOffset();
+    _resetOffset(velocity: details.primaryVelocity ?? 0.0, reduceMotion: reduceMotion);
   }
 
-  void _resetOffset() {
-    final double current = _dragOffset;
-    final Animation<double> anim = Tween<double>(begin: current, end: 0.0).animate(
-      CurvedAnimation(parent: _controller, curve: AppMotionV2.decelerateE),
-    );
-    anim.addListener(() {
-      setState(() => _dragOffset = anim.value);
+  void _resetOffset({required double velocity, required bool reduceMotion}) {
+    if (reduceMotion || _dragOffset == 0.0) {
+      setState(() => _dragOffset = 0.0);
+      return;
+    }
+    _animatingOffset = true;
+    _controller.value = _dragOffset;
+    _controller
+        .animateWith(SpringSimulation(
+          AppMotionV2.spring,
+          _dragOffset,
+          0.0,
+          velocity,
+        ))
+        .whenComplete(() {
+      if (mounted) _animatingOffset = false;
     });
-    _controller.forward(from: 0.0);
   }
 
   @override

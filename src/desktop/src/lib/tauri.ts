@@ -81,6 +81,8 @@ export const setGlobalShortcuts = (shortcuts: Record<string, string>) =>
   invoke<Record<string, ShortcutRegistration>>('set_global_shortcuts', { shortcuts })
 // Toggle main window visibility (show/hide to tray)
 export const toggleWindow = () => invoke('toggle_window')
+// Toggle standalone QuickPaste floating window (常驻隐藏/显示复用，绝不销毁重建)
+export const toggleQuickPasteWindow = () => invoke('toggle_quick_paste_window')
 
 // ===== Clipboard monitor =====
 // A9：由"自动同步"开关驱动的原生剪贴板监听启停（Rust 侧幂等）

@@ -7,6 +7,10 @@ export interface ClipboardKeyboardOptions {
   toggleQuickPaste: () => void
   copySelected: (item: ClipItem) => void
   deleteSelected: (item: ClipItem) => void
+  /** Space 打开焦点条目预览/详情（可选，向后兼容旧调用） */
+  previewSelected?: (item: ClipItem) => void
+  /** Alt+P 推进粘贴队列（输入框/弹层中不触发） */
+  advanceStack?: () => void
 }
 
 const STORAGE_KEY = 'clipsync-custom-shortcuts'
@@ -105,7 +109,7 @@ export function useClipboardKeyboard(options: ClipboardKeyboardOptions) {
   const focusedIndex = ref(0)
 
   function focusSearchBox() {
-    const el = document.querySelector('.search-field input') as HTMLInputElement | null
+    const el = document.querySelector('.clip-search input, .pl-search input, .search-field input') as HTMLInputElement | null
     el?.focus()
     el?.select()
   }
@@ -126,6 +130,14 @@ export function useClipboardKeyboard(options: ClipboardKeyboardOptions) {
     // 输入中 或 有任意弹层打开 → 冻结列表快捷键（层级见 KEYBOARD_LAYER_PRIORITY）
     if (typing || isOverlayOpen()) return
 
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+      if (options.advanceStack) {
+        e.preventDefault()
+        options.advanceStack()
+      }
+      return
+    }
+
     const list = clip.filteredItems.value
     if (!list.length) return
     if (focusedIndex.value >= list.length) focusedIndex.value = list.length - 1
@@ -144,6 +156,14 @@ export function useClipboardKeyboard(options: ClipboardKeyboardOptions) {
       e.preventDefault()
       const item = list[focusedIndex.value]
       if (item) options.copySelected(item)
+      return
+    }
+    if ((e.key === ' ' || e.code === 'Space') && !e.altKey && !e.ctrlKey && !e.metaKey && options.previewSelected) {
+      // 按钮获得焦点时保留原生 Space 激活按钮行为，避免劫持无障碍键盘操作
+      if (target && target.tagName === 'BUTTON') return
+      e.preventDefault()
+      const item = list[focusedIndex.value]
+      if (item) options.previewSelected(item)
       return
     }
     if (matchShortcut(savedAppKeys('deleteClip') || ['Delete'], e)) {

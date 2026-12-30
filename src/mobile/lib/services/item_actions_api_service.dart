@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'app_exception.dart';
+import 'cache_service.dart';
 import 'server_config.dart';
 import 'token_store.dart';
 
@@ -66,6 +67,7 @@ class ItemActionsApiService {
     if (response.statusCode != 200) {
       throw AppException(AppErrorCodes.pinFailed, 'HTTP ${response.statusCode}');
     }
+    await CacheService.instance.invalidateClipboardLists();
     return _decodeMap(response.body);
   }
 
@@ -92,6 +94,7 @@ class ItemActionsApiService {
         'HTTP ${response.statusCode}',
       );
     }
+    await CacheService.instance.invalidateClipboardLists();
     return _decodeMap(response.body);
   }
 
@@ -113,6 +116,7 @@ class ItemActionsApiService {
         'HTTP ${response.statusCode}',
       );
     }
+    await CacheService.instance.invalidateClipboardLists();
     return _decodeMap(response.body);
   }
 
@@ -137,6 +141,7 @@ class ItemActionsApiService {
         'HTTP ${response.statusCode}',
       );
     }
+    await CacheService.instance.invalidateClipboardLists();
     return _decodeMap(response.body);
   }
 

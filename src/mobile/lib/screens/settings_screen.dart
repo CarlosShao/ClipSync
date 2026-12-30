@@ -15,6 +15,7 @@ import "package:clipsync_mobile/router/app_router.dart";
 import "package:clipsync_mobile/screens/notification_settings_screen.dart";
 import "package:clipsync_mobile/screens/templates/templates_screen.dart";
 import "package:clipsync_mobile/services/biometric_service.dart";
+import "package:clipsync_mobile/services/cache_service.dart";
 import "package:clipsync_mobile/services/server_config.dart";
 import "package:clipsync_mobile/services/sync_service.dart";
 import "package:clipsync_mobile/services/update_service.dart";
@@ -23,10 +24,15 @@ import "package:clipsync_mobile/utils/avatar_utils.dart";
 import "package:clipsync_mobile/widgets/common/app_card.dart";
 import "package:clipsync_mobile/widgets/common/section_divider.dart";
 import "package:clipsync_mobile/widgets/common/update_dialog.dart";
+import "package:flutter_cache_manager/flutter_cache_manager.dart";
 
 /// 设置页面（移动端）
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.showAppBar = true});
+
+  /// 在 HomeScreen shell 内嵌时为 false，由 shell 统一渲染带过渡的 AppBar，
+  /// 避免双标题与切换 tab 时顶栏高度跳变。
+  final bool showAppBar;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -167,6 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _clearCache() async {
+    if (_isLoading) return;
     setState(() {
       _isLoading = true;
     });
@@ -179,6 +186,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // 清除图片缓存
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
+
+      // 同步清理 CacheService（当前用户内存 + 磁盘）与 cached_network_image 磁盘缓存
+      await Future.wait<void>(<Future<void>>[
+        CacheService.instance.clearCurrentUser(),
+        DefaultCacheManager().emptyCache(),
+      ]).timeout(const Duration(seconds: 15));
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('clipboard_cache');
@@ -248,9 +261,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 功能开关快照：分享/订阅入口显隐（WS 推送即时刷新）
     final flags = context.watch<FeatureFlagsProvider>();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tabSettings),
-      ),
+      appBar: widget.showAppBar
+          ? AppBar(
+              title: Text(l10n.tabSettings),
+            )
+          : null,
       body: ListView(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,

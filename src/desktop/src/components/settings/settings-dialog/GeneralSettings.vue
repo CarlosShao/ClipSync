@@ -10,6 +10,7 @@ import Switch from '@/components/ui/switch/Switch.vue'
 import CustomSelect from '@/components/ui/select/CustomSelect.vue'
 import CustomSelectOption from '@/components/ui/select/CustomSelectOption.vue'
 import Button from '@/components/ui/button/Button.vue'
+import { ChevronDown } from 'lucide-vue-next'
 
 const { t, tf, currentLang, setLang } = useI18n()
 const toast = useSonner()
@@ -65,6 +66,9 @@ function resetServerUrl() {
   serverUrlInput.value = isDev ? '' : DEFAULT_SERVER_URL
   void saveServerUrl()
 }
+
+const showAdvanced = ref(false)
+const en = computed(() => currentLang.value === 'en')
 
 function onMaxHistoryChange() {
   const val = Number(maxHistoryModel.value)
@@ -128,36 +132,7 @@ watch(maxHistoryCeiling, (ceiling) => {
         @update:model-value="(v: boolean) => configStore.toggleAutostart(v)"
       />
     </div>
-    <!-- 服务器地址（A1）：唯一配置入口，空 = 未连接。
-         isDev 闸：正式构建不提供改后端地址的入口（生产不可能让用户改指向）。 -->
-    <div v-if="isDev" class="sg-row sg-row--stack">
-      <div class="sg-label">
-        <div class="sg-name">
-          {{ t('sg_server_url') }}
-          <span class="sg-conn" :class="serverConnected ? 'is-ok' : 'is-off'">{{
-            serverConnected ? t('sg_server_url_ok') : t('sg_server_url_notset')
-          }}</span>
-        </div>
-        <div class="sg-hint">{{ t('sg_server_url_h') }}</div>
-      </div>
-      <div class="sg-server">
-        <input
-          v-model="serverUrlInput"
-          class="sg-input"
-          :class="{ 'sg-input--invalid': !!serverUrlError }"
-          :placeholder="t('sg_server_url_ph')"
-          spellcheck="false"
-          autocomplete="off"
-          @keyup.enter="saveServerUrl"
-        />
-        <Button variant="outline" size="sm" :disabled="!serverUrlDirty || !!serverUrlError" @click="saveServerUrl">
-          {{ t('common_save') }}
-        </Button>
-        <Button variant="outline" size="sm" @click="resetServerUrl">{{ t('sg_server_url_reset') }}</Button>
-      </div>
-      <div v-if="serverUrlError" class="sg-note sg-note--error">{{ serverUrlError }}</div>
-      <div v-else-if="serverUrlDirty" class="sg-note sg-note--warn">{{ t('sg_server_url_unsaved') }}</div>
-    </div>
+
     <div class="sg-row">
       <div class="sg-label">
         <div class="sg-name">{{ t('sg_lang') }}</div>
@@ -194,7 +169,14 @@ watch(maxHistoryCeiling, (ceiling) => {
     <div class="sg-row">
       <div class="sg-label">
         <div class="sg-name">{{ t('sg_interval') }}</div>
-        <div class="sg-hint">{{ t('sg_interval_h') }}</div>
+        <div class="sg-hint">
+          {{ t('sg_interval_h') }} ·
+          {{
+            en
+              ? 'Realtime uses native clipboard events (0 polling); intervals are fallback checks'
+              : '实时模式走原生剪贴板事件监听（0 轮询），分钟档仅作兜底检查'
+          }}
+        </div>
       </div>
       <CustomSelect v-model="syncIntervalModel">
         {{ syncIntervalModel === '0' ? t('int_rt') : syncIntervalModel === '5' ? t('int_5m') : t('int_15m') }}
@@ -269,6 +251,72 @@ watch(maxHistoryCeiling, (ceiling) => {
           >
         </template>
       </CustomSelect>
+    </div>
+    <div class="sg-row sg-hint-row">
+      <div class="sg-hint">
+        {{
+          en
+            ? 'History limit caps locally synced list entries per page; server history is retained.'
+            : '历史上限控制本地同步列表的拉取条数，服务端已存记录不会被删除。'
+        }}
+      </div>
+    </div>
+
+    <!-- 高级连接：服务器地址收进折叠块，修改需显式保存 -->
+    <div class="sg-advanced">
+      <button type="button" class="sg-adv-toggle" :aria-expanded="showAdvanced" @click="showAdvanced = !showAdvanced">
+        <span class="sg-adv-title">
+          {{ en ? 'Advanced connection' : '高级连接' }}
+          <span v-if="serverUrl" class="sg-adv-url">{{ serverUrl }}</span>
+        </span>
+        <ChevronDown :size="15" class="sg-adv-chevron" :class="{ open: showAdvanced }" />
+      </button>
+      <Transition name="adv-collapse">
+        <div v-if="showAdvanced" class="sg-adv-body">
+          <div class="sg-adv-inner">
+            <div class="sg-row sg-row--stack">
+              <div class="sg-label">
+                <div class="sg-name">
+                  {{ t('sg_server_url') }}
+                  <span class="sg-conn" :class="serverConnected ? 'is-ok' : 'is-off'">{{
+                    serverConnected ? t('sg_server_url_ok') : t('sg_server_url_notset')
+                  }}</span>
+                </div>
+                <div class="sg-hint">{{ t('sg_server_url_h') }}</div>
+                <div class="sg-note sg-note--info">
+                  {{
+                    en
+                      ? 'Changing the server affects data sync connections; the app reconnects automatically after saving.'
+                      : '修改后将影响数据同步连接，保存后自动重连。'
+                  }}
+                </div>
+              </div>
+              <div class="sg-server">
+                <input
+                  v-model="serverUrlInput"
+                  class="sg-input"
+                  :class="{ 'sg-input--invalid': !!serverUrlError }"
+                  :placeholder="t('sg_server_url_ph')"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @keyup.enter="saveServerUrl"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="!serverUrlDirty || !!serverUrlError"
+                  @click="saveServerUrl"
+                >
+                  {{ t('common_save') }}
+                </Button>
+                <Button variant="outline" size="sm" @click="resetServerUrl">{{ t('sg_server_url_reset') }}</Button>
+              </div>
+              <div v-if="serverUrlError" class="sg-note sg-note--error">{{ serverUrlError }}</div>
+              <div v-else-if="serverUrlDirty" class="sg-note sg-note--warn">{{ t('sg_server_url_unsaved') }}</div>
+            </div>
+          </div>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>
@@ -375,5 +423,78 @@ watch(maxHistoryCeiling, (ceiling) => {
   font-size: 12px;
   color: var(--text-secondary);
   margin-top: 1px;
+}
+.sg-hint-row {
+  padding-top: 0 !important;
+  padding-bottom: 4px !important;
+}
+.sg-note--info {
+  color: var(--text-tertiary);
+  margin-top: 3px;
+}
+.sg-advanced {
+  margin-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+.sg-adv-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition:
+    background-color 180ms var(--ease),
+    color 180ms var(--ease);
+}
+.sg-adv-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.sg-adv-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sg-adv-url {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sg-adv-chevron {
+  transition: transform 180ms var(--ease);
+}
+.sg-adv-chevron.open {
+  transform: rotate(180deg);
+}
+.sg-adv-body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.sg-adv-inner {
+  overflow: hidden;
+}
+.adv-collapse-enter-active,
+.adv-collapse-leave-active {
+  transition:
+    opacity 180ms var(--ease),
+    grid-template-rows 180ms var(--ease);
+}
+.adv-collapse-enter-from,
+.adv-collapse-leave-to {
+  opacity: 0;
+  grid-template-rows: 0fr;
 }
 </style>

@@ -96,6 +96,40 @@ class ApiService {
 
   // Clipboard
 
+  /// 剪贴板列表缓存键（page + 筛选签名），供 API 与 Provider SWR 共用同一键。
+  static String clipboardListCacheKey({
+    required int page,
+    int limit = 50,
+    String? contentType,
+    String? search,
+    bool? favorites,
+    String? deviceId,
+    String? dateFrom,
+    String? dateTo,
+    String? tag,
+    bool all = false,
+    String? view,
+  }) {
+    final filterSignature = <String>[
+      if (contentType != null && contentType.isNotEmpty)
+        'type=${Uri.encodeComponent(contentType)}',
+      if (search != null && search.trim().isNotEmpty)
+        'q=${Uri.encodeComponent(search.trim())}',
+      if (favorites == true) 'fav=1',
+      if (deviceId != null && deviceId.isNotEmpty)
+        'dev=${Uri.encodeComponent(deviceId)}',
+      if (dateFrom != null && dateFrom.isNotEmpty)
+        'from=${Uri.encodeComponent(dateFrom)}',
+      if (dateTo != null && dateTo.isNotEmpty)
+        'to=${Uri.encodeComponent(dateTo)}',
+      if (tag != null && tag.isNotEmpty) 'tag=${Uri.encodeComponent(tag)}',
+      if (all) 'all=1',
+      if (view != null && view.isNotEmpty) 'view=${Uri.encodeComponent(view)}',
+    ].join('&');
+    final base = CacheKeys.clipboardListWithPage(page);
+    return filterSignature.isEmpty ? base : '$base#$filterSignature';
+  }
+
   /// 拉取剪贴板列表（T1.1）
   ///
   /// - 返回解析后的 [ClipboardPage]（items + pagination）。
@@ -141,26 +175,19 @@ class ApiService {
     if (tag != null && tag.isNotEmpty) queryParams['tag'] = tag;
     if (view != null && view.isNotEmpty) queryParams['view'] = view;
 
-    // 缓存键：无筛选沿用旧键（兼容既有缓存）；有筛选附加签名段
-    final filterSignature = <String>[
-      if (contentType != null && contentType.isNotEmpty)
-        'type=${Uri.encodeComponent(contentType)}',
-      if (search != null && search.trim().isNotEmpty)
-        'q=${Uri.encodeComponent(search.trim())}',
-      if (favorites == true) 'fav=1',
-      if (deviceId != null && deviceId.isNotEmpty)
-        'dev=${Uri.encodeComponent(deviceId)}',
-      if (dateFrom != null && dateFrom.isNotEmpty)
-        'from=${Uri.encodeComponent(dateFrom)}',
-      if (dateTo != null && dateTo.isNotEmpty)
-        'to=${Uri.encodeComponent(dateTo)}',
-      if (tag != null && tag.isNotEmpty) 'tag=${Uri.encodeComponent(tag)}',
-      if (all) 'all=1',
-      if (view != null && view.isNotEmpty) 'view=${Uri.encodeComponent(view)}',
-    ].join('&');
-    final cacheKey = filterSignature.isEmpty
-        ? CacheKeys.clipboardListWithPage(page)
-        : '${CacheKeys.clipboardListWithPage(page)}#$filterSignature';
+    final cacheKey = clipboardListCacheKey(
+      page: page,
+      limit: limit,
+      contentType: contentType,
+      search: search,
+      favorites: favorites,
+      deviceId: deviceId,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      tag: tag,
+      all: all,
+      view: view,
+    );
 
     // 缓存原始 Map（可安全经磁盘 JSON 序列化往返），出缓存后再解析为强类型
     final data = await CacheDecorator().cachedOperation<Map<String, dynamic>>(
@@ -221,6 +248,7 @@ class ApiService {
       throw const AppException(AppErrorCodes.toggleFavoriteFailed);
     }
 
+    await CacheService.instance.invalidateClipboardLists();
     final decoded = jsonDecode(response.body);
     return decoded is Map<String, dynamic> ? decoded : null;
   }
@@ -234,6 +262,7 @@ class ApiService {
     if (response.statusCode != 200) {
       throw const AppException(AppErrorCodes.deleteItemFailed);
     }
+    await CacheService.instance.invalidateClipboardLists();
   }
 
   // Devices
@@ -288,6 +317,8 @@ class ApiService {
       throw const AppException(AppErrorCodes.registerDeviceFailed);
     }
 
+    await CacheService.instance
+        .remove(CacheKeys.deviceList(), strategy: CacheStrategy.memoryAndDisk);
     return Device.fromJson(_decodeMap(response.body));
   }
 
@@ -300,6 +331,8 @@ class ApiService {
     if (response.statusCode != 200) {
       throw const AppException(AppErrorCodes.removeDeviceFailed);
     }
+    await CacheService.instance
+        .remove(CacheKeys.deviceList(), strategy: CacheStrategy.memoryAndDisk);
   }
 
   // Sync
@@ -315,6 +348,9 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
+      if (changes.isNotEmpty) {
+        await CacheService.instance.invalidateClipboardLists();
+      }
       return _decodeMap(response.body);
     }
     return null;
@@ -381,6 +417,7 @@ class ApiService {
         final streamedResponse = await request.send().timeout(const Duration(seconds: 12));
         final responseBody = await streamedResponse.stream.bytesToString().timeout(const Duration(seconds: 12));
         if (streamedResponse.statusCode == 201) {
+          await CacheService.instance.invalidateClipboardLists();
           return _decodeMap(responseBody);
         }
         debugPrint('[ApiService.uploadImage] Failed (${streamedResponse.statusCode}) attempt $attempt: $responseBody');
@@ -435,6 +472,7 @@ class ApiService {
 
         final response = await request.send().timeout(const Duration(seconds: 30));
         if (response.statusCode == 201) {
+          await CacheService.instance.invalidateClipboardLists();
           final body = await response.stream.bytesToString().timeout(const Duration(seconds: 30));
           return _decodeMap(body);
         }

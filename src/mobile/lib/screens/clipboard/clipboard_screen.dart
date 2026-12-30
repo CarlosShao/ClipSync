@@ -13,6 +13,7 @@ import '../../providers/ws_provider.dart';
 import '../../services/app_exception.dart';
 import '../../services/token_store.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/animations.dart';
 import '../../widgets/clipboard_card.dart';
 import '../../widgets/common/empty_state.dart';
 import '../../widgets/common/error_state.dart';
@@ -73,6 +74,11 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
   /// 最近一次记录的条目数，用于对比新增条目。
   int _lastKnownItemCount = 0;
 
+  /// 已见条目 id：记录于屏幕 State 内，仅首次出现的条目播一次入场，
+  /// 滚动回收重建、tab 切回（IndexedStack 保活）均不重播。
+  final Set<String> _seenItemIds = <String>{};
+  bool _initialItemsSeeded = false;
+
   @override
   void initState() {
     super.initState();
@@ -120,17 +126,18 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
   // ---------------------------------------------------------------------------
 
   /// 首次进入拉取第 1 页；tab 状态保持下 initState 仅执行一次，不重复刷。
-  void _initialLoad() {
-    if (!mounted) {
-      return;
-    }
+  Future<void> _initialLoad() async {
+    if (!mounted) return;
     final provider = _provider;
-    if (provider == null) {
-      return;
-    }
+    if (provider == null) return;
     _lastKnownItemCount = provider.items.length;
-    if (provider.items.isEmpty && provider.error == null && !provider.isLoading) {
-      unawaited(provider.refresh());
+    if (provider.items.isEmpty &&
+        provider.error == null &&
+        !provider.isLoading &&
+        !provider.isRevalidating) {
+      final token = await TokenStore.getAccessToken();
+      if (token == null || !mounted) return;
+      await provider.loadItems(token, refresh: true);
     }
   }
 
@@ -140,7 +147,7 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
     if (provider == null) {
       return;
     }
-    await provider.refresh();
+    await provider.refresh(forceRefresh: true);
     if (mounted) {
       setState(() {
         _lastSyncTime = DateTime.now();
@@ -262,8 +269,8 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
   /// 点击条目「打开」/ SnackBar 快捷操作 → 详情预览页。
   void _openDetail(ClipboardItem item) {
     unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
+      Navigator.of(context).push<void>(
+        AppMotion.detailRoute<void>(
           builder: (BuildContext routeContext) => ItemDetailScreen(item: item),
         ),
       ),
@@ -350,16 +357,41 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
                 ],
               ),
             ),
-            // 毛玻璃新内容浮条（F2 / 5.3）：收到 WS 新内容且不在顶部时显示
-            if (totalNewCount > 0)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: provider.items.isNotEmpty ? 68.0 : AppSpacing.lg,
-                child: Center(
-                  child: _buildNewContentBar(context, totalNewCount),
+            // 毛玻璃新内容浮条（F2 / 5.3）：200ms 滑入 + 淡入/淡出退场
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: provider.items.isNotEmpty ? 68.0 : AppSpacing.lg,
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : AppMotionV2.normal,
+                  switchInCurve: AppMotionV2.decelerateE,
+                  switchOutCurve: AppMotionV2.accelerateE,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: MediaQuery.disableAnimationsOf(context)
+                          ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
+                          : Tween<Offset>(
+                              begin: const Offset(0, 0.5),
+                              end: Offset.zero,
+                            ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: totalNewCount > 0
+                      ? KeyedSubtree(
+                          key: const ValueKey<String>('new-content-bar'),
+                          child: _buildNewContentBar(context, totalNewCount),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey<String>('new-content-bar-hidden'),
+                        ),
                 ),
               ),
+            ),
             // 底部常驻快速粘贴 Dock（5.3 / Gboard 模式）：展示最近 3-5 条剪贴板项
             if (provider.items.isNotEmpty)
               Positioned(
@@ -403,7 +435,9 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      flexibleSpace: LayoutBuilder(
+      flexibleSpace: Stack(
+        children: <Widget>[
+          LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double topPadding = MediaQuery.of(context).padding.top;
           final double minHeight = topPadding + 96.0;
@@ -449,6 +483,25 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
             ),
           );
         },
+      ),
+          Positioned(
+            top: MediaQuery.of(context).padding.top + AppSpacing.xs,
+            right: AppSpacing.lg,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: ClipboardProvider.privacyVeilListenable,
+              builder: (context, veilOn, _) => IconButton(
+                onPressed: ClipboardProvider.togglePrivacyVeil,
+                tooltip: '隐私面纱',
+                icon: Icon(
+                  veilOn ? Icons.visibility_off_rounded : Icons.visibility_outlined,
+                  color: veilOn
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(96.0),
@@ -558,6 +611,23 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
     // 区分置顶条目与常规条目
     final pinnedItems = provider.items.where((ClipboardItem item) => item.isPinned).toList();
     final normalItems = provider.items.where((ClipboardItem item) => !item.isPinned).toList();
+    if (!_initialItemsSeeded) {
+      _initialItemsSeeded = true;
+      _seenItemIds.addAll(provider.items.map((e) => e.id));
+    }
+    Widget buildCard(ClipboardItem item) => _wrapCardEntrance(
+          item,
+          Padding(
+            key: ValueKey<String>(item.id),
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: ClipboardCard(
+              item: item,
+              searchQuery: provider.searchQuery,
+              onTap: () => unawaited(_copyItem(item)),
+              onCopy: () => unawaited(_copyItem(item)),
+            ),
+          ),
+        );
 
     return <Widget>[
       // 置顶分组区（5.3 规范：置顶条目独立分组在顶部）
@@ -577,18 +647,8 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (BuildContext context, int index) {
-                final item = pinnedItems[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: ClipboardCard(
-                    key: ValueKey<String>(item.id),
-                    item: item,
-                    onTap: () => unawaited(_copyItem(item)),
-                    onCopy: () => unawaited(_copyItem(item)),
-                  ),
-                );
-              },
+              (BuildContext context, int index) =>
+                  buildCard(pinnedItems[index]),
               childCount: pinnedItems.length,
             ),
           ),
@@ -613,18 +673,8 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (BuildContext context, int index) {
-                final item = normalItems[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: ClipboardCard(
-                    key: ValueKey<String>(item.id),
-                    item: item,
-                    onTap: () => unawaited(_copyItem(item)),
-                    onCopy: () => unawaited(_copyItem(item)),
-                  ),
-                );
-              },
+              (BuildContext context, int index) =>
+                  buildCard(normalItems[index]),
               childCount: normalItems.length,
             ),
           ),
@@ -639,6 +689,12 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
         ),
       ),
     ];
+  }
+
+  Widget _wrapCardEntrance(ClipboardItem item, Widget card) {
+    final bool isFirstAppearance = _seenItemIds.add(item.id);
+    if (!isFirstAppearance) return card;
+    return AppMotion.itemEntrance(context: context, child: card);
   }
 
   /// 空态：使用 [EmptyState] 配合 EmptyStateIllustration.clipboard 与桌面端引导文案。

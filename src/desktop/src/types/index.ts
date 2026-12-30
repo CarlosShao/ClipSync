@@ -8,7 +8,18 @@ export interface AppConfig {
   toggle_ai_panel_shortcut: string | null
 }
 
-export type ThemeStyle = 'clearline' | 'vercel' | 'clipsync' | 'notion' | 'linear' | 'apple' | 'raycast' | 'arc'
+export type ThemeStyle =
+  | 'clearline'
+  | 'obsidian'
+  | 'paper'
+  | 'mono'
+  | 'vercel'
+  | 'clipsync'
+  | 'notion'
+  | 'linear'
+  | 'apple'
+  | 'raycast'
+  | 'arc'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 

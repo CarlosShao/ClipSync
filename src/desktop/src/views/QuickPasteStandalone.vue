@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useI18n } from '@/composables/useI18n'
 import { usePastePrediction } from '@/composables/usePastePrediction'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window'
-import { Search, Image as ImageIcon, FileText, ClipboardList, Pin, Link, Filter } from 'lucide-vue-next'
+import { api } from '@/api/client'
+import { Search, Image as ImageIcon, FileText, ClipboardList, Pin, Link } from 'lucide-vue-next'
 import QuickPasteSuggestions from '@/components/clipboard/QuickPasteSuggestions.vue'
 import type { FrequentItem } from '@/api/clipboard'
 
@@ -18,7 +19,6 @@ const qpSearch = ref('')
 const qpSelectedIndex = ref(0)
 const expanded = ref(false)
 
-// 类型筛选：标签走 i18n（C5）
 type QpTypeFilter = 'all' | 'text' | 'image' | 'file' | 'link'
 const qpTypeFilters = computed<{ v: QpTypeFilter; l: string }[]>(() => [
   { v: 'all', l: tf('filter_all', '全部') },
@@ -29,16 +29,12 @@ const qpTypeFilters = computed<{ v: QpTypeFilter; l: string }[]>(() => [
 ])
 const qpTypeFilter = ref<QpTypeFilter>('all')
 
-// Pinned items (stored in localStorage)
 const PINNED_KEY = 'clipsync-qp-pinned'
 const pinnedIds = ref<Set<string>>(new Set(JSON.parse(localStorage.getItem(PINNED_KEY) || '[]')))
 
 function togglePin(id: string) {
-  if (pinnedIds.value.has(id)) {
-    pinnedIds.value.delete(id)
-  } else {
-    pinnedIds.value.add(id)
-  }
+  if (pinnedIds.value.has(id)) pinnedIds.value.delete(id)
+  else pinnedIds.value.add(id)
   localStorage.setItem(PINNED_KEY, JSON.stringify([...pinnedIds.value]))
 }
 
@@ -46,22 +42,61 @@ function isPinned(id: string) {
   return pinnedIds.value.has(id)
 }
 
-// ── Window dimensions ──
 const COLLAPSED_W = 660
 const COLLAPSED_H = 58
 const EXPANDED_W = 660
 const EXPANDED_H = 470
+const DRAWER_TRANSITION_MS = 180
 
-onMounted(async () => {
-  // QP 窗口只作为"查看/粘贴"面板，绝不启动剪贴板监控捕获。
-  // 捕获由主窗口（独立 webview 上下文）独占：Rust 的 clipboard-changed 是全局广播，
-  // 若 QP 也 startPolling，两个 webview 各自入队上传 → 文本/链接/图片无条件重复。
-  // 这里仅从服务端拉取历史供展示与粘贴，自身复制条目时由 copyItem 的跳过窗口去重。
-  clip.refresh()
-  prediction.load()
-  await nextTick()
-  setTimeout(() => focusSearch(), 80)
-})
+// 静默刷新（T3 并行期 silent 参数可能尚未在类型上声明，用宽类型兼容；返回 false 表示加载失败）
+type SilentLoader = (opts?: { silent?: boolean; page?: number }) => Promise<boolean>
+function silentLoad(): Promise<boolean> {
+  const fn = clip.loadClipboardItems as unknown as SilentLoader
+  return Promise.resolve(fn({ silent: true, page: 1 }))
+}
+
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+let lastActivateRunAt = 0
+
+async function refreshSilentWithRetry() {
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
+  try {
+    const ok = await silentLoad()
+    if (!ok) scheduleRetry()
+  } catch {
+    scheduleRetry()
+  }
+}
+
+function scheduleRetry() {
+  if (retryTimer) return
+  retryTimer = setTimeout(() => {
+    retryTimer = null
+    silentLoad().catch(() => {})
+  }, 1200)
+}
+
+async function resizeWindowIfNeeded(width: number, height: number) {
+  // 先比 CSS 逻辑尺寸，已一致则跳过 setSize，避免每次激活窗口尺寸跳变
+  if (Math.abs(window.innerWidth - width) <= 2 && Math.abs(window.innerHeight - height) <= 2) return true
+  try {
+    await getCurrentWindow().setSize(new LogicalSize(width, height))
+    return true
+  } catch (e) {
+    console.warn('[QP] JS API resize failed, fallback invoke:', e)
+  }
+  try {
+    await invoke('resize_qp_window', { width, height })
+    return true
+  } catch (e2) {
+    console.error('[QP] ALL resize methods failed:', e2)
+    return false
+  }
+}
 
 function focusSearch() {
   const el = document.querySelector('.qp-in') as HTMLInputElement | null
@@ -69,106 +104,70 @@ function focusSearch() {
   el?.select()
 }
 
-;(window as any).__qpActivate = async () => {
-  qpSearch.value = ''
-  qpSelectedIndex.value = 0
-  expanded.value = false
-  // 面板改为"隐藏/显示"复用同一窗口实例（不再销毁重建），重新显示时必须
-  // 把窗口尺寸复位到收起态：上次可能停留在展开尺寸（470px 高）
-  getCurrentWindow()
-    .setSize(new LogicalSize(COLLAPSED_W, COLLAPSED_H))
-    .catch((e) => console.warn('[QP] reset size failed:', e))
-  nextTick(() => focusSearch())
-  try {
-    const ok = await clip.refresh()
-    // 一次拉取偶发不落请求/失败时自动补一发，避免"第二次打开列表是旧的，
-    // 要等几秒或点一下输入框才出现新数据"
-    if (!ok)
-      setTimeout(() => {
-        clip.refresh().catch(() => {})
-      }, 1200)
-  } catch (e) {
-    console.warn('[QP] activate refresh failed:', e)
-    setTimeout(() => {
-      clip.refresh().catch(() => {})
-    }, 1200)
+async function runActivation(resetState: boolean) {
+  const now = Date.now()
+  // 同一次激活会并发触发 __qpActivate / focus / visibilitychange，800ms 内只执行一次有效刷新
+  if (now - lastActivateRunAt < 800) {
+    nextTick(() => focusSearch())
+    return
   }
+  lastActivateRunAt = now
+  if (resetState) {
+    qpSearch.value = ''
+    qpSelectedIndex.value = 0
+    expanded.value = false
+    await resizeWindowIfNeeded(COLLAPSED_W, COLLAPSED_H)
+  }
+  nextTick(() => focusSearch())
+  await refreshSilentWithRetry()
   prediction.load()
 }
 
-// 复用窗口后，隐藏期间数据会变旧：重新获得焦点 / 由隐藏转可见时强制刷新。
-// （eval 的 __qpActivate 偶发不落请求，这里是保证"第一时间看到新列表"的兜底）
-let lastQpActivateAt = 0
+onMounted(() => {
+  runActivation(true)
+})
+
+;(window as any).__qpActivate = () => {
+  return runActivation(true)
+}
+
 function activateRefresh() {
-  const now = Date.now()
-  if (now - lastQpActivateAt < 600) return
-  lastQpActivateAt = now
-  ;(window as any).__qpActivate?.()
+  if (!document.hidden) runActivation(true)
+}
+function onVisibilityChange() {
+  if (!document.hidden) activateRefresh()
 }
 window.addEventListener('focus', activateRefresh)
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) activateRefresh()
-})
-onUnmounted(() => {
-  window.removeEventListener('focus', activateRefresh)
-  document.removeEventListener('visibilitychange', activateRefresh)
-})
+document.addEventListener('visibilitychange', onVisibilityChange)
 
-// ── Expand: resize window FIRST, then reveal drawer ──
 async function expandDrawer() {
   if (expanded.value) return
-  let resized = false
-
-  // Method 1: Tauri JS API
-  try {
-    const win = getCurrentWindow()
-    await win.setSize(new LogicalSize(EXPANDED_W, EXPANDED_H))
-    resized = true
-  } catch (e) {
-    console.warn('[QP] JS API resize failed:', e)
-  }
-
-  // Method 2: Fallback via Rust invoke
-  if (!resized) {
-    try {
-      await invoke('resize_qp_window', { width: EXPANDED_W, height: EXPANDED_H })
-      resized = true
-    } catch (e2) {
-      console.error('[QP] ALL resize methods failed:', e2)
-    }
-  }
-
-  // Reveal drawer AFTER window resize so it isn't clipped by the collapsed window
+  // 先让内部面板以固定展开尺寸渲染，再 rAF 调整原生窗口，避免先拉大透明窗再等 DOM 的空白闪
   expanded.value = true
+  await nextTick()
+  await new Promise<void>((r) => requestAnimationFrame(() => r()))
+  await resizeWindowIfNeeded(EXPANDED_W, EXPANDED_H)
 }
 
 async function collapseAndClose(action: () => void = () => {}) {
   expanded.value = false
   action()
-  await new Promise((r) => setTimeout(r, 200))
-  // 面板窗口现在常驻（隐藏/显示复用），选完条目只收起+隐藏，绝不 close：
-  // Tauri v2 里销毁 webview 与主线程事件泵竞态，会把整个应用卡死
-  // （旧注释 "native window.close() crashes the webview" 即此问题）
+  await new Promise((r) => setTimeout(r, DRAWER_TRANSITION_MS))
+  await resizeWindowIfNeeded(COLLAPSED_W, COLLAPSED_H)
   try {
-    const win = getCurrentWindow()
-    await win.setSize(new LogicalSize(COLLAPSED_W, COLLAPSED_H))
-    await win.hide()
+    await getCurrentWindow().hide()
   } catch (e) {
-    console.warn('[QP] collapse+hide failed:', e)
+    console.warn('[QP] hide failed:', e)
   }
 }
 
-// ── Input focus triggers expansion ──
 function onFocus() {
   expandDrawer()
 }
 
-// ── Drag: explicit startDragging() on bar mousedown ──
 async function onBarMousedown(e: MouseEvent) {
-  // Only initiate drag if clicking the bar itself (not the input)
   const target = e.target as HTMLElement
-  if (target.closest('.qp-in')) return // let input handle normally
-
+  if (target.closest('.qp-in')) return
   try {
     await getCurrentWindow().startDragging()
   } catch (err) {
@@ -176,18 +175,52 @@ async function onBarMousedown(e: MouseEvent) {
   }
 }
 
+// 服务端防抖搜索：本地已有数据先即时过滤，远端返回后合并去重
+const remoteItems = ref<any[]>([])
+let searchSeq = 0
+watch(qpSearch, (val) => {
+  qpSelectedIndex.value = 0
+  if (searchTimer) clearTimeout(searchTimer)
+  const q = val.trim()
+  if (!q) {
+    remoteItems.value = []
+    return
+  }
+  const seq = ++searchSeq
+  searchTimer = setTimeout(async () => {
+    try {
+      const res = await api('GET', `/api/clipboard?search=${encodeURIComponent(q)}&limit=20`)
+      if (seq !== searchSeq || !res.ok || !Array.isArray(res.data?.items)) return
+      remoteItems.value = res.data.items.map((i: any) => ({
+        ...i,
+        type: i.type || i.contentType || 'text',
+        content: i.content || i.contentPreview || '',
+        timestamp: i.timestamp || (i.createdAt ? new Date(i.createdAt).getTime() : Date.now()),
+      }))
+    } catch {
+      /* 本地过滤兜底 */
+    }
+  }, 200)
+})
+
 const filteredItems = computed(() => {
-  let result = clip.items.value
-  // Type filter
-  if (qpTypeFilter.value !== 'all') {
-    result = result.filter((i) => i.type === qpTypeFilter.value)
+  const q = qpSearch.value.trim().toLowerCase()
+  const base = remoteItems.value.length > 0 ? [...remoteItems.value, ...clip.items.value] : clip.items.value
+  const seen = new Set<string>()
+  let result: any[] = []
+  for (const i of base) {
+    if (!i?.id || seen.has(i.id)) continue
+    seen.add(i.id)
+    if (qpTypeFilter.value !== 'all' && i.type !== qpTypeFilter.value) continue
+    if (
+      q &&
+      !String(i.content || '').toLowerCase().includes(q) &&
+      !String(i.source || '').toLowerCase().includes(q)
+    ) {
+      continue
+    }
+    result.push(i)
   }
-  // Search filter
-  if (qpSearch.value.trim()) {
-    const q = qpSearch.value.toLowerCase()
-    result = result.filter((i) => i.content.toLowerCase().includes(q) || (i.source || '').toLowerCase().includes(q))
-  }
-  // Pinned items first, then by timestamp
   result.sort((a, b) => {
     const aPin = pinnedIds.value.has(a.id) ? 1 : 0
     const bPin = pinnedIds.value.has(b.id) ? 1 : 0
@@ -197,11 +230,22 @@ const filteredItems = computed(() => {
   return result.slice(0, 12)
 })
 
+watch(
+  () => filteredItems.value.length,
+  (len) => {
+    qpSelectedIndex.value = len === 0 ? 0 : Math.min(Math.max(0, qpSelectedIndex.value), len - 1)
+  },
+)
+
+watch(qpTypeFilter, () => {
+  qpSelectedIndex.value = 0
+  if (expanded.value) resizeWindowIfNeeded(EXPANDED_W, EXPANDED_H)
+})
+
 async function selectItem(item: any) {
   await collapseAndClose(() => clip.copyItem(item))
 }
 
-// 智能建议项 → ClipItem（content 用 preview 作为初值，copyItem 会按需拉取完整内容）
 function onSuggestionSelect(f: FrequentItem) {
   selectItem({
     id: f.id,
@@ -223,7 +267,7 @@ function handleKeydown(e: KeyboardEvent) {
   const list = filteredItems.value
   if (e.key === 'ArrowDown') {
     e.preventDefault()
-    qpSelectedIndex.value = Math.min(qpSelectedIndex.value + 1, list.length - 1)
+    qpSelectedIndex.value = list.length ? Math.min(qpSelectedIndex.value + 1, list.length - 1) : 0
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
     qpSelectedIndex.value = Math.max(qpSelectedIndex.value - 1, 0)
@@ -232,13 +276,18 @@ function handleKeydown(e: KeyboardEvent) {
     selectItem(list[qpSelectedIndex.value])
   } else if (e.key === 'Escape') {
     e.preventDefault()
+    e.stopPropagation()
     closePopup()
   }
 }
 
 onMounted(() => document.addEventListener('keydown', handleKeydown))
 onUnmounted(() => {
+  window.removeEventListener('focus', activateRefresh)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   document.removeEventListener('keydown', handleKeydown)
+  if (retryTimer) clearTimeout(retryTimer)
+  if (searchTimer) clearTimeout(searchTimer)
   delete (window as any).__qpActivate
 })
 
@@ -246,30 +295,26 @@ function timeAgo(ts: number): string {
   const diff = Date.now() - ts
   if (diff < 60000) return t('just_now')
   if (diff < 3600000) return Math.floor(diff / 60000) + t('m_ago')
-  if (diff < 86400000) return Math.floor(diff / 3600000) + t('d_ago')
+  if (diff < 86400000) return Math.floor(diff / 3600000) + t('h_ago')
   return Math.floor(diff / 86400000) + t('d_ago')
 }
 function truncate(str: string, max: number): string {
-  return str.length > max ? str.slice(0, max) + '...' : str
+  const s = String(str || '')
+  return s.length > max ? s.slice(0, max) + '...' : s
 }
 </script>
 
 <template>
-  <!-- ROOT = card surface -->
   <div class="qp">
-    <!-- Search bar — drag handle (explicit mousedown handler) -->
     <div class="qp-bar" :style="{ height: COLLAPSED_H + 'px' }" @mousedown="onBarMousedown">
       <Search :size="14" class="qp-ico" />
       <input v-model="qpSearch" type="text" :placeholder="t('search_ph')" class="qp-in" @focus="onFocus" />
       <span class="qp-esc">ESC</span>
     </div>
 
-    <!-- Results drawer — slides down on focus -->
-    <Transition name="dr">
-      <div v-show="expanded" class="qp-drp">
-        <!-- Smart suggestions (frequently-used, decay-weighted) -->
+    <div class="qp-drp" :class="{ 'qp-drp--open': expanded }" :aria-hidden="!expanded">
+      <div class="qp-drp-inner">
         <QuickPasteSuggestions :suggestions="suggestions" @select="onSuggestionSelect" />
-        <!-- Type filter bar -->
         <div class="qp-filters">
           <button
             v-for="f in qpTypeFilters"
@@ -290,7 +335,7 @@ function truncate(str: string, max: number): string {
             @mouseenter="qpSelectedIndex = idx"
           >
             <img
-              v-if="item.type === 'image' && (item.preview || item.content).startsWith('data:')"
+              v-if="item.type === 'image' && (item.preview || item.content || '').startsWith('data:')"
               :src="item.preview || item.content"
               class="qp-thumb"
               alt=""
@@ -310,16 +355,14 @@ function truncate(str: string, max: number): string {
         <div class="qp-ft">
           <span>{{ filteredItems.length }} {{ t('items_c') }}</span>
           <span><kbd>&uarr;&darr;</kbd> {{ t('qp_navigate') }}</span>
-          <!-- 文案必须与实际行为一致（决策 D2：本期不做自动粘贴，回车只写入剪贴板） -->
           <span><kbd>&crarr;</kbd> {{ t('qp_copy') }}</span>
         </div>
       </div>
-    </Transition>
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* ── Root: fills entire Tauri window ── */
 .qp {
   display: flex;
   flex-direction: column;
@@ -327,12 +370,10 @@ function truncate(str: string, max: number): string {
   height: 100vh;
   background: var(--bg-surface);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
   overflow: hidden;
   border-radius: 12px;
 }
-
-/* ── Search bar / drag handle ── */
 .qp-bar {
   display: flex;
   align-items: center;
@@ -342,19 +383,16 @@ function truncate(str: string, max: number): string {
   border-radius: 12px 12px 0 0;
   flex-shrink: 0;
   box-sizing: border-box;
-  -webkit-user-select: none;
   user-select: none;
 }
 .qp-bar:active {
   cursor: grabbing;
 }
-
 .qp-ico {
   color: var(--text-tertiary);
   flex-shrink: 0;
   pointer-events: none;
 }
-
 .qp-in {
   flex: 1;
   border: none;
@@ -369,59 +407,42 @@ function truncate(str: string, max: number): string {
 .qp-in::placeholder {
   color: var(--text-tertiary);
 }
-
 .qp-esc {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-muted, var(--text-tertiary));
+  color: var(--text-tertiary);
   background: var(--bg-hover);
   border-radius: 4px;
   padding: 2px 6px;
-  font-family: 'SF Mono', SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono, monospace);
   flex-shrink: 0;
   pointer-events: none;
 }
-
-/* ── Drawer (results) ── */
 .qp-drp {
+  flex: 1;
+  min-height: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-height 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.qp-drp--open {
+  max-height: 412px;
+  opacity: 1;
+}
+.qp-drp-inner {
+  height: 412px;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
   border-radius: 0 0 12px 12px;
 }
-
-/* Vue Transition: slide-down drawer animation */
-.dr-enter-active {
-  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-  overflow: hidden;
+@media (prefers-reduced-motion: reduce) {
+  .qp-drp {
+    transition: opacity 60ms linear;
+  }
 }
-.dr-leave-active {
-  transition: all 0.2s ease-in;
-  overflow: hidden;
-}
-.dr-enter-from {
-  opacity: 0;
-  max-height: 0;
-  transform: translateY(-10px);
-}
-.dr-enter-to {
-  opacity: 1;
-  max-height: 420px;
-  transform: translateY(0);
-}
-.dr-leave-from {
-  opacity: 1;
-  max-height: 420px;
-  transform: translateY(0);
-}
-.dr-leave-to {
-  opacity: 0;
-  max-height: 0;
-  transform: translateY(-10px);
-}
-
-/* Type filter bar */
 .qp-filters {
   display: flex;
   gap: 4px;
@@ -436,7 +457,7 @@ function truncate(str: string, max: number): string {
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 .qp-filter-btn:hover {
   color: var(--text-primary);
@@ -447,43 +468,27 @@ function truncate(str: string, max: number): string {
   background: var(--accent-light, rgba(99, 102, 241, 0.1));
   font-weight: 600;
 }
-
-/* Scrollable list */
 .qp-lst {
   flex: 1;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
 }
-.qp-lst::-webkit-scrollbar {
-  width: 3px;
-}
-.qp-lst::-webkit-scrollbar-track {
-  background: transparent;
-}
-.qp-lst::-webkit-scrollbar-thumb {
-  background: var(--border-subtle, rgba(128, 128, 128, 0.25));
-  border-radius: 2px;
-}
-
-/* Item row */
 .qp-it {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 18px;
   cursor: pointer;
-  transition: background 0.08s;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
   border-left: 3px solid transparent;
 }
 .qp-it:hover {
   background: var(--bg-hover);
 }
 .qp-it.on {
-  background: var(--bg-selected, var(--bg-hover));
+  background: var(--accent-light, var(--bg-selected, var(--bg-hover)));
   border-left-color: var(--accent);
 }
-
 .qp-em {
   flex-shrink: 0;
   width: 20px;
@@ -531,7 +536,6 @@ function truncate(str: string, max: number): string {
   font-size: 11px;
   color: var(--text-tertiary);
   flex-shrink: 0;
-  font-family: var(--font-content);
   font-variant-numeric: tabular-nums;
 }
 .qp-no {
@@ -539,9 +543,16 @@ function truncate(str: string, max: number): string {
   text-align: center;
   font-size: 13px;
   color: var(--text-tertiary);
+  animation: qp-fade-in 180ms ease;
 }
-
-/* Footer */
+@keyframes qp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .qp-ft {
   display: flex;
   align-items: center;
@@ -563,11 +574,9 @@ function truncate(str: string, max: number): string {
   border-radius: 4px;
   padding: 0 4px;
   line-height: 1.6;
-  font-family: 'SF Mono', SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono, monospace);
   color: var(--text-secondary);
 }
-
-/* QP mode: body/html bg matches card */
 :global(html.qp-mode),
 :global(html.qp-mode body) {
   background: var(--bg-surface) !important;

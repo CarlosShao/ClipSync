@@ -33,6 +33,7 @@ dependencies:
   # Media preview（T2.5 详情页：图片缩放查看 + 网络图片缓存）
   photo_view: ^0.14.0
   cached_network_image: ^3.3.0
+  flutter_cache_manager: ^3.4.2
 
   # Utils
   package_info_plus: ^8.0.0

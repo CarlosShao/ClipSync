@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -29,6 +29,11 @@ const FavoritesView = defineAsyncComponent(() => import('@/components/clipboard/
 // TemplatesView 非首屏，异步加载
 const TemplatesView = defineAsyncComponent(() => import('@/components/clipboard/TemplatesView.vue'))
 import QuickPastePanel from '@/components/QuickPastePanel.vue'
+import ModalDialog from '@/components/ui/ModalDialog.vue'
+import MotionOverlay from '@/components/ui/MotionOverlay.vue'
+import SyncStatusDock from '@/components/sync/SyncStatusDock.vue'
+import { uploadToServer } from '@/composables/clipboardUpload'
+import { incomingDirectItem } from '@/composables/useDirectSend'
 import { useSyncLog } from '@/composables/useSyncLog'
 import { markRecentArrival } from '@/composables/clipboardState'
 import CommandPalette from '@/components/layout/CommandPalette.vue'
@@ -70,7 +75,7 @@ import {
 } from '@/utils/updateCheck'
 
 const configStore = useConfigStore()
-const { t } = useI18n()
+const { t, tf, currentLang } = useI18n()
 const clip = useClipboard()
 const device = useDevice()
 const ws = useWebSocket()
@@ -91,6 +96,51 @@ const aiEnabled = computed(() => can('nav.ai'))
 const sidebarOpen = ref(true)
 const currentSub = ref('clipboard') // will be synced with route
 const showQuickPaste = ref(false)
+// 新建文本剪贴独立轻量弹窗（快速粘贴历史统一走 Spotlight 独立窗后，「新建剪贴」职能由此承接）
+const showNewClipDialog = ref(false)
+const newClipText = ref('')
+const newClipSaving = ref(false)
+
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+function toggleQuickPaste() {
+  if (isTauriRuntime()) {
+    tauri.toggleQuickPasteWindow().catch((e) => console.warn('[Home] toggleQuickPasteWindow failed:', e))
+    return
+  }
+  showQuickPaste.value = !showQuickPaste.value
+}
+
+function openNewClipDialog() {
+  newClipText.value = ''
+  showNewClipDialog.value = true
+  showQuickPaste.value = false
+}
+
+async function submitNewClip() {
+  const text = newClipText.value.trim()
+  if (!text || newClipSaving.value) return
+  newClipSaving.value = true
+  try {
+    const ok = await uploadToServer(text, 'text')
+    if (ok) {
+      showNewClipDialog.value = false
+      toast.show(tf('new_clip_created', '剪贴已创建并同步'), 'success')
+    } else {
+      toast.show(tf('text_upload_failed', '上传失败，草稿已保留，可重试'), 'error')
+    }
+  } finally {
+    newClipSaving.value = false
+  }
+}
+
+function onOpenNewClipEvent() {
+  openNewClipDialog()
+}
+window.addEventListener('clipsync:new-clip', onOpenNewClipEvent)
+;(window as any).__openNewClip = openNewClipDialog
 // 版本历史弹窗作用的条目 id（B9：由列表「更多 → 版本历史」写入，传给 ModalManager）
 const versionItemId = ref('')
 
@@ -151,9 +201,26 @@ window.addEventListener('focus', onWindowFocus)
 onUnmounted(() => {
   window.removeEventListener('clipsync:avatar-changed', syncAvatarFromStorage)
   window.removeEventListener('clipsync:open-announcements', openAnnouncementsFromSidebar)
+  window.removeEventListener('clipsync:new-clip', onOpenNewClipEvent)
+  delete (window as any).__openNewClip
   window.removeEventListener('focus', onWindowFocus)
   tauriFocusUnlisten.splice(0).forEach((fn) => fn())
 })
+
+// SPEC §9.2 设置跳转契约：只写 sessionStorage + switchSub('settings')，不重复 dispatch 防循环
+function onOpenSettingsSection(e: Event) {
+  const detail = (e as CustomEvent).detail
+  if (detail && typeof detail === 'object') {
+    try {
+      sessionStorage.setItem('clipsync-pending-settings-section', JSON.stringify(detail))
+    } catch {
+      /* ignore */
+    }
+  }
+  switchSub('settings')
+}
+window.addEventListener('clipsync:open-settings-section', onOpenSettingsSection)
+onUnmounted(() => window.removeEventListener('clipsync:open-settings-section', onOpenSettingsSection))
 
 // Sync route param to currentSub (both initial load and runtime navigation)
 if (route.params.sub) currentSub.value = route.params.sub as string
@@ -192,6 +259,15 @@ const confirmMessage = ref('')
 let confirmCallback: (() => void) | null = null
 // 门控：仅当有弹窗/忘记密码/预览项时才挂载 ModalManager（否则其重型库常驻内存）
 const modalManagerActive = computed(() => !!showModalType.value || showForgotPwd.value || !!previewItem.value)
+// 首次激活后永久 true：关闭弹窗时不再 v-if 卸载整个 ModalManager，让内部 ModalDialog 播完退场动画
+const modalManagerEverOpened = ref(false)
+watch(
+  modalManagerActive,
+  (active) => {
+    if (active) modalManagerEverOpened.value = true
+  },
+  { immediate: true },
+)
 const showOnboarding = ref(!localStorage.getItem('clipsync-onboarded'))
 const showCoachMarks = ref(false)
 const aiSidebarOpen = ref(false)
@@ -381,11 +457,23 @@ function detachWsHandler() {
 // Esc 由最高层消费（PIN > 预览 > ModalManager 弹窗 > AI 面板 > 快速粘贴 > 列表），
 // 列表快捷键在任意弹层打开时被冻结（见 useClipboardKeyboard）。
 watch(
-  [showPinDialog, previewItem, showModalType, showForgotPwd, aiSidebarOpen, showQuickPaste],
+  [
+    showPinDialog,
+    previewItem,
+    showModalType,
+    showForgotPwd,
+    aiSidebarOpen,
+    showQuickPaste,
+    showNewClipDialog,
+    showAnnouncementList,
+  ],
   () => {
     setKeyboardLayer('pin', showPinDialog.value)
     setKeyboardLayer('preview', !!previewItem.value)
-    setKeyboardLayer('modal', !!(showModalType.value || showForgotPwd.value))
+    setKeyboardLayer(
+      'modal',
+      !!(showModalType.value || showForgotPwd.value || showNewClipDialog.value || showAnnouncementList.value),
+    )
     setKeyboardLayer('ai', aiSidebarOpen.value)
     // 快速粘贴面板是全局单例：HomeView 的 showQuickPaste 是唯一真相源
     setQuickPasteOpen(showQuickPaste.value)
@@ -513,6 +601,11 @@ onMounted(async () => {
     if (data?.type === 'new_clipboard' || data?.type === 'clipboard_updated' || data?.type === 'clipboard_favorite') {
       syncLog.pushFromWs(data)
     }
+    if (data?.type === 'clipboard_direct' && data.item) {
+      incomingDirectItem.value = data.item
+      notifyNative(t('app_name'), tf('direct_send_received', '另一台设备向你发送了一条剪贴内容'))
+      return
+    }
     if (data?.type === 'new_clipboard') {
       // 新条目滑入标记：服务端广播有两种形态——单条 item（clipboard.js / media.js /
       // chunked-upload.js）与批量 items 数组（sync.js，手机端复制走的批量同步）。
@@ -525,7 +618,9 @@ onMounted(async () => {
       for (const id of arrivedIds) {
         if (id) markRecentArrival(String(id))
       }
-      clip.refresh()
+      const applyRealtime = (clip as any).applyRealtimeMessage
+      const handled = typeof applyRealtime === 'function' ? !!applyRealtime(data) : false
+      if (!handled) clip.loadClipboardItems({ silent: true } as any)
       perfFirstDataLoad()
       // 通知收敛（用户反馈：每次复制都弹太吵）：
       // ① 只通知「远端设备同步来的内容」——服务端会把本机上传广播回来，不过滤就是自回声刷屏；
@@ -565,14 +660,16 @@ onMounted(async () => {
       data?.type === 'clipboard_favorite' ||
       data?.type === 'clipboard_deleted'
     ) {
-      clip.refresh()
+      const applyRealtime = (clip as any).applyRealtimeMessage
+      const handled = typeof applyRealtime === 'function' ? !!applyRealtime(data) : false
+      if (!handled) clip.loadClipboardItems({ silent: true } as any)
     }
     if (data?.type === 'registered') {
       // 设备注册成功（含断线重连）：先感知断线窗口内其他设备的删除（墓碑流水），
-      // 再刷新列表补齐新增。失败静默，靠后续手动刷新兜底。
+      // 再静默补齐新增（不闪首屏骨架）。失败静默，靠后续手动刷新兜底。
       clip
         .syncDeletions()
-        .then(() => clip.refresh())
+        .then(() => clip.loadClipboardItems({ silent: true } as any))
         .catch(() => {})
     }
     if (data?.type === 'feature_flags.updated') {
@@ -610,7 +707,7 @@ onMounted(async () => {
   // Expose the quick-paste toggle for the Rust global-shortcut handler to call via eval.
   // This is the SINGLE source of truth — the visible panel is bound to HomeView's showQuickPaste.
   ;(window as any).__toggleQuickPaste = () => {
-    showQuickPaste.value = !showQuickPaste.value
+    toggleQuickPaste()
   }
   ;(window as any).__toggleWindow = () => {
     tauri.toggleWindow()
@@ -685,7 +782,13 @@ onMounted(async () => {
   }
 })
 
+function onClipboardRefreshEvent() {
+  void clip.loadClipboardItems({ silent: true } as any)
+}
+window.addEventListener('clipsync:clipboard-refresh', onClipboardRefreshEvent)
+
 onUnmounted(() => {
+  window.removeEventListener('clipsync:clipboard-refresh', onClipboardRefreshEvent)
   if (stopPolling) stopPolling()
   startupUpdateDisposed = true
   if (startupUpdateTimer) {
@@ -716,7 +819,9 @@ function handleGlobalKeydown(e: KeyboardEvent) {
       return
     }
     if (layer === 'modal') {
-      showModalType.value = ''
+      if (showNewClipDialog.value) showNewClipDialog.value = false
+      else if (showAnnouncementList.value) showAnnouncementList.value = false
+      else showModalType.value = ''
       return
     }
     if (layer === 'ai') {
@@ -766,6 +871,55 @@ function switchSub(sub: string) {
 function openModal(type: string) {
   showModalType.value = type
 }
+
+// KeepAlive 动态子页：props/listeners 与原 v-if 链完全一致
+const activeViewComponent = computed<Component>(() => {
+  if (currentSub.value === 'clipboard' || currentSub.value === 'archive') return ClipboardView
+  if (currentSub.value === 'favorites') return FavoritesView as unknown as Component
+  if (currentSub.value === 'templates') return TemplatesView as unknown as Component
+  if (currentSub.value === 'settings') return SettingsView as unknown as Component
+  if (currentSub.value === 'profile') return ProfileView as unknown as Component
+  if (currentSub.value === 'devices') return DevicesView as unknown as Component
+  if (currentSub.value === 'notifications') return NotificationsView as unknown as Component
+  return ClipboardView
+})
+const activeViewKey = computed(() =>
+  currentSub.value === 'clipboard' || currentSub.value === 'archive' ? 'clipboard' : currentSub.value,
+)
+const activeViewProps = computed<Record<string, unknown>>(() => {
+  const sub = currentSub.value
+  if (sub === 'clipboard' || sub === 'archive') {
+    return { mode: sub === 'archive' ? 'archive' : 'default', aiEnabled: aiEnabled.value }
+  }
+  if (sub === 'favorites' || sub === 'devices') return { aiEnabled: aiEnabled.value }
+  if (sub === 'templates') return { aiEnabled: aiEnabled.value }
+  if (sub === 'settings') return { aiEnabled: aiEnabled.value }
+  return {}
+})
+const activeViewListeners = computed<Record<string, (...args: any[]) => void>>(() => {
+  const sub = currentSub.value
+  const common: Record<string, (...args: any[]) => void> = {
+    'preview-image': onPreviewImage,
+    'preview-text': onPreviewText,
+    'preview-file': onPreviewFile,
+    'show-pin-dialog': onShowPinDialog,
+    'show-pin-setup': onShowPinSetup,
+    'toggle-sensitive': onToggleSensitive,
+  }
+  if (sub === 'clipboard' || sub === 'archive') {
+    return {
+      ...common,
+      'toggle-quick-paste': toggleQuickPaste,
+      'toggle-theme': toggleMode,
+      'version-history': onVersionHistory,
+    }
+  }
+  if (sub === 'favorites') return common
+  if (sub === 'settings' || sub === 'profile' || sub === 'devices') {
+    return { 'open-modal': openModal }
+  }
+  return {}
+})
 function closeModal() {
   showModalType.value = ''
 }
@@ -874,88 +1028,86 @@ function confirmAction() {
 
       <main class="main-content">
         <!-- CO-21 维护模式横幅：维护期间轮询与自动同步已暂停（服务端 503 强制兜底） -->
-        <div v-if="maintenanceOn" class="maintenance-banner" role="alert">
-          <AlertTriangle :size="16" :stroke-width="2" />
-          <span>{{ t('maintenance_banner') }}</span>
-        </div>
+        <Transition name="banner-collapse">
+          <div v-if="maintenanceOn" class="banner-clip">
+            <div class="maintenance-banner" role="alert">
+              <AlertTriangle :size="16" :stroke-width="2" />
+              <span>{{ t('maintenance_banner') }}</span>
+            </div>
+          </div>
+        </Transition>
         <!-- 启动自动检查发现更新：非阻塞提示条；强制更新时不可跳过（无「稍后」） -->
-        <div
-          v-if="startupUpdate"
-          class="update-banner"
-          :class="{ 'update-banner--force': startupUpdate.forceUpdate }"
-          role="status"
-        >
-          <AlertTriangle v-if="startupUpdate.forceUpdate" :size="16" :stroke-width="2" class="update-banner-icon" />
-          <span class="update-banner-text">
-            {{ t('sg_update_found', { v: startupUpdate.version }) }}
-            <span v-if="startupUpdate.forceUpdate" class="update-banner-force">{{ t('sg_update_force_hint') }}</span>
-          </span>
-          <button
-            class="announcement-btn announcement-btn--primary"
-            :disabled="installingStartupUpdate"
-            @click="installStartupUpdate"
-          >
-            {{ t('btn_install') }}
-          </button>
-          <button
-            v-if="!startupUpdate.forceUpdate"
-            class="announcement-btn"
-            :disabled="installingStartupUpdate"
-            @click="dismissStartupUpdate"
-          >
-            {{ t('btn_later') }}
-          </button>
-        </div>
-        <!-- CO-35 公告横幅：最新一条 persistent 未读公告，可关闭（记忆到 localStorage） -->
-        <div v-if="bannerAnnouncement" class="announcement-banner" role="status">
-          <Megaphone :size="16" :stroke-width="2" class="announcement-banner-icon" />
-          <span class="announcement-banner-title">{{ bannerAnnouncement.title }}</span>
-          <span class="announcement-banner-content">
-            <span class="announcement-marquee">
-              <span class="announcement-marquee-track">
-                <span class="announcement-marquee-text">{{ bannerAnnouncement.content }}</span>
-                <span class="announcement-marquee-text" aria-hidden="true">{{ bannerAnnouncement.content }}</span>
+        <Transition name="banner-collapse">
+          <div v-if="startupUpdate" class="banner-clip">
+            <div
+              class="update-banner"
+              :class="{ 'update-banner--force': startupUpdate.forceUpdate }"
+              role="status"
+            >
+              <AlertTriangle
+                v-if="startupUpdate.forceUpdate"
+                :size="16"
+                :stroke-width="2"
+                class="update-banner-icon"
+              />
+              <span class="update-banner-text">
+                {{ t('sg_update_found', { v: startupUpdate.version }) }}
+                <span v-if="startupUpdate.forceUpdate" class="update-banner-force">{{ t('sg_update_force_hint') }}</span>
               </span>
-            </span>
-          </span>
-          <button class="announcement-btn" @click="openAnnouncementList">
-            {{ t('ann_view_all', '查看全部') }}
-          </button>
-          <button class="announcement-btn announcement-btn--primary" @click="dismissAnnouncementBanner">
-            {{ t('ann_got_it', '我知道了') }}
-          </button>
-        </div>
-        <ClipboardView
-          v-if="currentSub === 'clipboard' || currentSub === 'archive'"
-          :mode="currentSub === 'archive' ? 'archive' : 'default'"
-          :ai-enabled="aiEnabled"
-          @toggle-quick-paste="showQuickPaste = !showQuickPaste"
-          @toggle-theme="toggleMode"
-          @preview-image="onPreviewImage"
-          @preview-text="onPreviewText"
-          @preview-file="onPreviewFile"
-          @show-pin-dialog="onShowPinDialog"
-          @show-pin-setup="onShowPinSetup"
-          @toggle-sensitive="onToggleSensitive"
-          @version-history="onVersionHistory"
-        />
-        <FavoritesView
-          v-else-if="currentSub === 'favorites'"
-          :ai-enabled="aiEnabled"
-          @preview-image="onPreviewImage"
-          @preview-text="onPreviewText"
-          @preview-file="onPreviewFile"
-          @show-pin-dialog="onShowPinDialog"
-          @show-pin-setup="onShowPinSetup"
-          @toggle-sensitive="onToggleSensitive"
-        />
-        <TemplatesView v-else-if="currentSub === 'templates'" :ai-enabled="aiEnabled" />
-        <SettingsView v-else-if="currentSub === 'settings'" :ai-enabled="aiEnabled" @open-modal="openModal" />
-        <ProfileView v-else-if="currentSub === 'profile'" @open-modal="openModal" />
-        <DevicesView v-else-if="currentSub === 'devices'" :ai-enabled="aiEnabled" @open-modal="openModal" />
-        <NotificationsView v-else-if="currentSub === 'notifications'" />
+              <button
+                class="announcement-btn announcement-btn--primary"
+                :disabled="installingStartupUpdate"
+                @click="installStartupUpdate"
+              >
+                {{ t('btn_install') }}
+              </button>
+              <button
+                v-if="!startupUpdate.forceUpdate"
+                class="announcement-btn"
+                :disabled="installingStartupUpdate"
+                @click="dismissStartupUpdate"
+              >
+                {{ t('btn_later') }}
+              </button>
+            </div>
+          </div>
+        </Transition>
+        <!-- CO-35 公告横幅：最新一条 persistent 未读公告，可关闭（记忆到 localStorage） -->
+        <Transition name="banner-collapse">
+          <div v-if="bannerAnnouncement" class="banner-clip">
+            <div class="announcement-banner" role="status">
+              <Megaphone :size="16" :stroke-width="2" class="announcement-banner-icon" />
+              <span class="announcement-banner-title">{{ bannerAnnouncement.title }}</span>
+              <span class="announcement-banner-content">
+                <span class="announcement-marquee">
+                  <span class="announcement-marquee-track">
+                    <span class="announcement-marquee-text">{{ bannerAnnouncement.content }}</span>
+                    <span class="announcement-marquee-text" aria-hidden="true">{{ bannerAnnouncement.content }}</span>
+                  </span>
+                </span>
+              </span>
+              <button class="announcement-btn" @click="openAnnouncementList">
+                {{ t('ann_view_all', '查看全部') }}
+              </button>
+              <button class="announcement-btn announcement-btn--primary" @click="dismissAnnouncementBanner">
+                {{ t('ann_got_it', '我知道了') }}
+              </button>
+            </div>
+          </div>
+        </Transition>
+        <Transition name="page-swap" mode="out-in">
+          <KeepAlive :max="7">
+            <component
+              :is="activeViewComponent"
+              :key="activeViewKey"
+              v-bind="activeViewProps"
+              v-on="activeViewListeners"
+            />
+          </KeepAlive>
+        </Transition>
         <!-- 订阅页面已砍（2026-09-19 用户裁定）：与「选择套餐」弹窗重复；
            套餐管理（升级/退款）收进个人资料页，升级入口保留在头像菜单与账号区 -->
+        <SyncStatusDock :ws-connected="ws.connected.value" :ws-registered="ws.registered.value" />
       </main>
 
       <!-- AI 面板：老版行为——右侧常驻侧栏（流内子项），打开时挤压内容区而非覆盖；
@@ -980,16 +1132,102 @@ function confirmAction() {
       }
     "
     @toggle-ai="toggleAiPanel"
-    @open-quick-paste="showQuickPaste = true"
+    @open-quick-paste="toggleQuickPaste"
     @toggle-theme="toggleMode"
   />
-  <QuickPastePanel :open="showQuickPaste" @close="showQuickPaste = false" />
+  <QuickPastePanel
+    :open="showQuickPaste"
+    @close="showQuickPaste = false"
+    @new-clip="openNewClipDialog"
+  />
+
+  <!-- 定向推送接收确认：绝不静默覆盖本机剪贴板，用户确认后才写入 -->
+  <ModalDialog
+    :open="!!incomingDirectItem"
+    :title="tf('direct_send_title', '收到设备推送的剪贴内容')"
+    max-width="480px"
+    @close="incomingDirectItem = null"
+  >
+    <p style="font-size: 12px; color: var(--text-tertiary); margin-bottom: 10px">
+      {{ tf('direct_send_preview_label', '预览内容（已同步到剪贴板历史）') }}
+    </p>
+    <div
+      style="padding: 12px; background: var(--bg-hover); border-radius: var(--radius-sm); font-size: 13px; color: var(--text-primary); max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-word"
+    >
+      {{
+        incomingDirectItem?.protectionLevel && incomingDirectItem.protectionLevel !== 'none'
+          ? tf('direct_send_protected_hint', '该条目受密码保护，确认后请按提示解锁')
+          : incomingDirectItem?.contentPreview || tf('direct_send_encrypted_hint', '该条目为加密或图片/文件内容，确认后拉取写入')
+      }}
+    </div>
+    <template #footer>
+      <button type="button" class="pin-btn-cancel" @click="incomingDirectItem = null">{{ t('cancel_btn') }}</button>
+      <button
+        type="button"
+        class="pin-btn-primary"
+        @click="
+          async () => {
+            const id = incomingDirectItem?.id
+            incomingDirectItem = null
+            if (id) {
+              const ok = await clip.autoCopyRemoteItem(id)
+              toast.show(
+                ok ? tf('direct_send_copied', '已写入本机剪贴板，可直接粘贴') : tf('direct_send_needs_open', '内容已同步到列表，点击即可复制'),
+                ok ? 'success' : 'info',
+              )
+            }
+          }
+        "
+      >
+        {{ tf('direct_send_write_btn', '写入本机剪贴板') }}
+      </button>
+    </template>
+  </ModalDialog>
+
+  <!-- 新建文本剪贴弹窗（与快速粘贴历史分离） -->
+  <ModalDialog
+    :open="showNewClipDialog"
+    :title="t('new_clip') || '新建剪贴'"
+    max-width="520px"
+    @close="showNewClipDialog = false"
+  >
+    <textarea
+      v-model="newClipText"
+      class="new-clip-textarea"
+      rows="6"
+      :placeholder="currentLang === 'en' ? 'Type text to sync…' : '输入要同步的文本内容…'"
+      data-autofocus
+      @keydown.enter.ctrl.prevent="submitNewClip"
+      @keydown.enter.meta.prevent="submitNewClip"
+    />
+    <template #footer>
+      <button type="button" class="pin-btn-cancel" @click="showNewClipDialog = false">
+        {{ t('cancel_btn') || (currentLang === 'en' ? 'Cancel' : '取消') }}
+      </button>
+      <button
+        type="button"
+        class="pin-btn-primary"
+        :disabled="!newClipText.trim() || newClipSaving"
+        @click="submitNewClip"
+      >
+        {{
+          newClipSaving
+            ? currentLang === 'en'
+              ? 'Creating…'
+              : '创建中…'
+            : currentLang === 'en'
+              ? 'Create & Sync'
+              : '创建并同步'
+        }}
+      </button>
+    </template>
+  </ModalDialog>
 
   <!-- 复制剪贴板后 AI 摘要浮窗（AI 关闭时一并隐藏） -->
   <AiSummaryFloat v-if="aiEnabled" />
 
   <ModalManager
-    v-if="modalManagerActive"
+    v-if="modalManagerEverOpened"
     :show-modal-type="showModalType"
     :show-forgot-pwd="showForgotPwd"
     :preview-item="previewItem"
@@ -1007,8 +1245,14 @@ function confirmAction() {
   />
 
   <!-- PIN Verification Dialog -->
-  <div v-if="showPinDialog" class="pin-overlay" @click.self="closePinDialog">
-    <div class="pin-dialog">
+  <MotionOverlay
+    :open="showPinDialog"
+    max-width="380px"
+    backdrop-class="pin-overlay"
+    panel-class="pin-dialog"
+    :aria-label="pinNoPinSet ? '设置 PIN' : 'PIN 验证'"
+    @close="closePinDialog"
+  >
       <div class="pin-dialog-header">
         <Lock :size="18" />
         <span>{{ pinNoPinSet ? t('pin_setup_title') || '请先设置 PIN' : t('pin_title') || 'PIN 验证' }}</span>
@@ -1047,12 +1291,17 @@ function confirmAction() {
           </button>
         </template>
       </div>
-    </div>
-  </div>
+  </MotionOverlay>
 
   <!-- CO-35 全部公告弹窗：打开即逐条上报已读回执（fire-and-forget） -->
-  <div v-if="showAnnouncementList" class="ann-overlay" @click.self="showAnnouncementList = false">
-    <div class="ann-dialog">
+  <MotionOverlay
+    :open="showAnnouncementList"
+    max-width="520px"
+    backdrop-class="ann-overlay"
+    panel-class="ann-dialog"
+    :aria-label="t('ann_list_title', '公告')"
+    @close="showAnnouncementList = false"
+  >
       <div class="ann-dialog-header">
         <Megaphone :size="18" />
         <span>{{ t('ann_list_title', '公告') }}</span>
@@ -1075,8 +1324,7 @@ function confirmAction() {
           <p class="ann-item-content">{{ a.content }}</p>
         </article>
       </div>
-    </div>
-  </div>
+  </MotionOverlay>
 
   <!-- First-run experience -->
   <OnboardingView v-if="showOnboarding" @complete="onOnboardingComplete" />
@@ -1130,10 +1378,58 @@ function confirmAction() {
   font-weight: 500;
 }
 /* CO-21：横幅存在时视图区让出其高度（视图根元素弹性填充剩余空间；
-   无横幅时单个视图子元素仍占满 main-content，行为不变） */
-.main-content > :not(.maintenance-banner):not(.announcement-banner):not(.update-banner) {
+   banner-clip 为过渡包裹层不撑高） */
+.main-content > :not(.banner-clip):not(.sync-dock) {
   flex: 1;
   min-height: 0;
+}
+.banner-clip {
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.banner-collapse-enter-active,
+.banner-collapse-leave-active {
+  transition:
+    max-height 200ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 180ms ease;
+}
+.banner-collapse-enter-from,
+.banner-collapse-leave-to {
+  max-height: 0;
+  opacity: 0;
+}
+.banner-collapse-enter-to,
+.banner-collapse-leave-from {
+  max-height: 80px;
+  opacity: 1;
+}
+.page-swap-enter-active {
+  transition:
+    opacity 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.page-swap-leave-active {
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+.page-swap-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.page-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-2px);
+}
+:global(html.reduce-motion) .page-swap-enter-from,
+:global(html.reduce-motion) .page-swap-leave-to {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-swap-enter-from,
+  .page-swap-leave-to {
+    transform: none;
+  }
 }
 /* 启动自动检查更新提示条：非阻塞，与公告横幅同一套布局语言 */
 .update-banner {
@@ -1257,27 +1553,29 @@ function confirmAction() {
 
 /* CO-35 全部公告弹窗：复用 PIN 弹窗的遮罩/卡片骨架 */
 .ann-overlay {
-  position: fixed;
-  inset: 0;
   z-index: var(--z-toast);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-modal-overlay);
-  animation: fadeIn 0.15s ease;
 }
 .ann-dialog {
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
-  width: 520px;
-  max-width: 90vw;
+  width: 100%;
   max-height: 70vh;
   display: flex;
   flex-direction: column;
   box-shadow: var(--shadow-modal);
-  animation: slideUp 0.2s ease;
   overflow: hidden;
+}
+.new-clip-textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
 }
 .ann-dialog-header {
   display: flex;
@@ -1369,24 +1667,15 @@ function confirmAction() {
 
 /* PIN Verification Dialog */
 .pin-overlay {
-  position: fixed;
-  inset: 0;
   z-index: var(--z-toast);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-modal-overlay);
-  animation: fadeIn 0.15s ease;
 }
 .pin-dialog {
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
   padding: 28px;
-  max-width: 380px;
   width: 100%;
   box-shadow: var(--shadow-modal);
-  animation: slideUp 0.2s ease;
 }
 .pin-dialog-header {
   display: flex;

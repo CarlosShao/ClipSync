@@ -2115,6 +2115,12 @@ fn toggle_quick_paste(app: &tauri::AppHandle) {
     });
 }
 
+/// 暴露给主窗口前端的统一快速粘贴入口：复用 Rust 常驻隐藏/显示逻辑，绝不销毁重建窗口。
+#[tauri::command]
+fn toggle_quick_paste_window(app: tauri::AppHandle) {
+    toggle_quick_paste(&app);
+}
+
 fn ensure_quick_paste_window(app: &tauri::AppHandle) {
     // 防御：正常流程由 toggle_quick_paste 保证调用时窗口不存在。
     // 若竞态下仍存在，只隐藏、不在回调里重建（显示逻辑由 toggle 负责）。
@@ -2267,6 +2273,7 @@ pub fn run() {
             open_image_viewer,
             set_titlebar_mode,
             resize_qp_window,
+            toggle_quick_paste_window,
             start_clipboard_monitor,
             stop_clipboard_monitor,
             // B5: 端到端加密

@@ -38,6 +38,9 @@ import ProtectionDialog from '@/components/clipboard/ProtectionDialog.vue'
 import ClipboardToolbar from '@/components/clipboard/ClipboardToolbar.vue'
 import ClipboardFilterPanel from '@/components/clipboard/ClipboardFilterPanel.vue'
 import ClipboardTableRow from '@/components/clipboard/ClipboardTableRow.vue'
+import ClipboardStackBar from '@/components/clipboard/ClipboardStackBar.vue'
+import SendToDeviceDialog from '@/components/clipboard/SendToDeviceDialog.vue'
+import { useClipboardStack } from '@/composables/useClipboardStack'
 import ClipDetailDrawer from '@/components/clipboard/ClipDetailDrawer.vue'
 import ClipboardContextMenu from '@/components/clipboard/ClipboardContextMenu.vue'
 import AiSuggestPopup from '@/components/ai/AiSuggestPopup.vue'
@@ -92,6 +95,16 @@ const display = useClipItemDisplay()
 // === fx 动效层接线（设置→数据→减少动画 一处开关，全组生效）===
 const reduced = useReducedMotion()
 
+// DecryptedText 空态揭示只在首次会话内播放一次，切筛选空态直接静态标题
+const EMPTY_DECRYPT_KEY = 'clipsync-empty-decrypted-played'
+const playEmptyDecrypt = ref(false)
+try {
+  playEmptyDecrypt.value = sessionStorage.getItem(EMPTY_DECRYPT_KEY) !== '1'
+  sessionStorage.setItem(EMPTY_DECRYPT_KEY, '1')
+} catch {
+  playEmptyDecrypt.value = false
+}
+
 const {
   confirmOpen,
   confirmTitle,
@@ -115,6 +128,7 @@ const {
 } = useProtectionDialog()
 const actions = useClipboardActions({ emit, openProtectionDialog })
 const ops = useClipboardOperations(isArchive, emit, showConfirm)
+const stack = useClipboardStack()
 const keyboard = useClipboardKeyboard({
   confirmOpen,
   // 只负责通知 HomeView：面板开关的唯一真相源在 HomeView（setQuickPasteOpen），
@@ -122,6 +136,13 @@ const keyboard = useClipboardKeyboard({
   toggleQuickPaste: () => emit('toggle-quick-paste'),
   copySelected: actions.copyWithPinCheck,
   deleteSelected: ops.handleSingleDelete,
+  previewSelected: (item) => {
+    if (item.type === 'file') actions.onPreview(item)
+    else openDrawer(item)
+  },
+  advanceStack: () => {
+    if (stack.enabled.value) onStackCopyNext()
+  },
 })
 const { focusedIndex } = keyboard
 const ctx = useContextMenu(actions, focusedIndex)
@@ -294,10 +315,75 @@ const drawerItem = ref<ClipItem | null>(null)
 function openDrawer(item: ClipItem) {
   drawerItem.value = item
 }
+function openNewClipDialog() {
+  window.dispatchEvent(new CustomEvent('clipsync:new-clip'))
+}
+const sendDialogOpen = ref(false)
+const sendTargetItem = ref<ClipItem | null>(null)
+function openSendDialog(item: ClipItem) {
+  sendTargetItem.value = item
+  sendDialogOpen.value = true
+  ctx.closeMore()
+}
 function closeDrawer() {
   drawerItem.value = null
 }
 const { copyWithPinCheck, onCopyItem } = actions
+async function onCopyPlainText(text: string) {
+  const ok = await clip.copyText(text)
+  toast.show(ok ? t('copied') : clip.lastCopyError.value || t('copy_failed'), ok ? 'success' : 'error')
+}
+async function onStackCopyNext() {
+  const res = await stack.copyNext({ advance: true })
+  if (!res.ok) {
+    toast.show(tf('stack_copy_fail', '复制失败或条目已锁定'), 'warning')
+    return
+  }
+  if (res.wrapped) toast.show(tf('stack_wrap_toast', '已到队尾，已回到队首'), 'info')
+}
+
+// === 粘贴队列自动收集：只在 enabled 且初次基线建立后收集前 5 条中的新条目 ===
+const LOCAL_TEMP_ID_RE = /^(local-|text-|img-|file-|browser-)/
+let stackBaselineReady = false
+const knownTopIds = new Set<string>()
+function resetStackBaseline() {
+  knownTopIds.clear()
+  for (const it of clip.items.value.slice(0, 5)) knownTopIds.add(it.id)
+  stackBaselineReady = true
+}
+watch(
+  () => stack.enabled.value,
+  (on) => {
+    resetStackBaseline()
+    if (!on) stack.collapsed.value = false
+  },
+)
+watch(
+  () => clip.items.value.slice(0, 5).map((it) => `${it.id}:${it.timestamp}`).join('|'),
+  () => {
+    if (!stack.enabled.value) {
+      resetStackBaseline()
+      return
+    }
+    if (!stackBaselineReady) {
+      resetStackBaseline()
+      return
+    }
+    const top = clip.items.value.slice(0, 5)
+    const fresh: ClipItem[] = []
+    for (const it of top) {
+      if (knownTopIds.has(it.id)) continue
+      knownTopIds.add(it.id)
+      if (LOCAL_TEMP_ID_RE.test(it.id)) continue
+      if (Date.now() - Number(it.timestamp || 0) > 5 * 60 * 1000) continue
+      fresh.push(it)
+    }
+    fresh
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .forEach((it) => stack.addItem(it))
+  },
+)
+
 function onDrawerCopy(item: ClipItem) {
   copyWithPinCheck(item)
 }
@@ -496,6 +582,7 @@ const flatIndexMap = computed(() => {
 
 onMounted(() => {
   fav.loadCollections()
+  resetStackBaseline()
   reload()
   // 回到本页时列表可能已有缓存内容：布局完成后同步一次底沿状态，否则首次滚动前不显示渐隐
   nextTick(() => syncListBottom())
@@ -582,7 +669,7 @@ onUnmounted(() => {
           @summarize-today="onSummarizeToday"
           @set-view="(v: 'timeline' | 'fav' | 'archive') => (viewSeg = v)"
           @upload="upload.triggerFileUpload"
-          @new-clip="keyboard.toggleQuickPaste"
+          @new-clip="openNewClipDialog"
           @toggle-filter-panel="toggleFilterPanel"
           @batch-delete="ops.handleBatchDelete"
           @batch-unarchive="ops.handleBatchUnarchive"
@@ -734,12 +821,14 @@ onUnmounted(() => {
                 :is-archive="isArchive"
                 :more-open-id="ctx.moreOpenId"
                 :selecting="batchMode"
+                :search-query="clip.searchQuery.value"
                 @focus="focusedIndex = flatIndexMap.get(item.id) ?? -1"
                 @click="openDrawer"
                 @dblclick="actions.onDblClick"
                 @contextmenu="ctx.openCtxMenu"
                 @preview="actions.onPreview"
                 @copy="actions.onCopyItem"
+                @copy-text="onCopyPlainText"
                 @delete="ops.handleSingleDelete"
                 @unarchive="ops.handleUnarchive"
                 @toggle-more="ctx.toggleMore"
@@ -761,6 +850,7 @@ onUnmounted(() => {
                     ctx.closeMore()
                   }
                 "
+                @send-to-device="openSendDialog"
                 @open-protection="
                   (item) => {
                     openProtectionDialog(item)
@@ -800,6 +890,7 @@ onUnmounted(() => {
              （useOriginalCharsOnly），否则会掺入拉丁乱码，看着像 bug 而不是动效 -->
           <h3 class="empty-title">
             <DecryptedText
+              v-if="playEmptyDecrypt"
               :text="isArchive ? t('archive_empty_title') : t('empty_title')"
               :speed="42"
               :max-iterations="14"
@@ -808,6 +899,7 @@ onUnmounted(() => {
               :sequential="true"
               animate-on="view"
             />
+            <template v-else>{{ isArchive ? t('archive_empty_title') : t('empty_title') }}</template>
           </h3>
           <p class="empty-desc">{{ isArchive ? t('archive_empty_desc') : t('empty_desc') }}</p>
           <div v-if="!isArchive" class="empty-hints">
@@ -842,13 +934,16 @@ onUnmounted(() => {
              列表里则一律不上磁吸，避免密集区域内元素乱跑 -->
           <FxMagnet v-if="!isArchive" class="empty-cta-magnet" :padding="80" :magnet-strength="3">
             <button type="button" class="pl-btn pl-btn--acc empty-cta" @click="keyboard.toggleQuickPaste">
-              <Plus :size="14" /><span>{{ t('new_clip') }}</span>
+              <Plus :size="14" /><span>{{ tf('empty_qp_action', '打开快速粘贴') }}</span>
             </button>
           </FxMagnet>
         </div>
       </div>
 
-      <!-- fx/GradualBlur：列表底沿磨砂渐隐（只在「下面还有内容」时渲染，滚到底自动撤掉） -->
+      <!-- 粘贴队列浮动胶囊（本次会话内存有效） -->
+    <ClipboardStackBar />
+
+    <!-- fx/GradualBlur：列表底沿磨砂渐隐（只在「下面还有内容」时渲染，滚到底自动撤掉） -->
       <FxGradualBlur
         v-if="showListFade"
         position="bottom"
@@ -897,6 +992,12 @@ onUnmounted(() => {
       @toggle-fav="clip.toggleFavorite"
       @delete="onDrawerDelete"
       @ai="onDrawerAi"
+    />
+
+    <SendToDeviceDialog
+      :open="sendDialogOpen"
+      :item="sendTargetItem"
+      @close="sendDialogOpen = false"
     />
 
     <!-- AI 主动建议（#230 批量）：选中文本条目后给出收藏/分类/清理建议 -->

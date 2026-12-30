@@ -22,8 +22,9 @@ const props = withDefaults(
     eyebrow?: string
     title: string
     subtitle?: string
+    compact?: boolean
   }>(),
-  { eyebrow: '', subtitle: '' },
+  { eyebrow: '', subtitle: '', compact: false },
 )
 
 const reduced = useReducedMotion()
@@ -35,18 +36,18 @@ const eyebrowChars = computed(() => Array.from(props.eyebrow))
 </script>
 
 <template>
-  <div class="fx-page-head" :class="{ 'is-static': reduced }">
+  <div class="fx-page-head" :class="{ 'is-static': reduced, 'fx-page-head--compact': compact }">
     <div v-if="eyebrow" class="page-eyebrow fx-ph-eyebrow">
       <span
         v-for="(ch, i) in eyebrowChars"
         :key="i"
         class="fx-ph-echar"
-        :style="{ animationDelay: `${40 + i * 16}ms` }"
+        :style="{ animationDelay: `${30 + i * 10}ms` }"
         >{{ ch }}</span
       >
     </div>
     <div class="page-title page-title--big fx-ph-title">
-      <span v-for="(ch, i) in chars" :key="i" class="fx-ph-char" :style="{ animationDelay: `${60 + i * 34}ms` }">{{
+      <span v-for="(ch, i) in chars" :key="i" class="fx-ph-char" :style="{ animationDelay: `${40 + i * 20}ms` }">{{
         ch
       }}</span>
     </div>
@@ -62,7 +63,17 @@ const eyebrowChars = computed(() => Array.from(props.eyebrow))
 /* eyebrow 的逐字入场：比标题更快(16ms/字)更轻(3px 位移 + 3px blur) */
 .fx-ph-echar {
   display: inline-block;
-  animation: fx-ph-erise 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: fx-ph-erise 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.fx-page-head--compact :deep(.fx-ph-title),
+.fx-page-head--compact .fx-ph-title {
+  font-size: 24px;
+  letter-spacing: -0.015em;
+  font-weight: 650;
+}
+.fx-page-head--compact .page-eyebrow {
+  letter-spacing: 0.12em;
+  margin-bottom: 4px;
 }
 @keyframes fx-ph-erise {
   from {
@@ -79,10 +90,10 @@ const eyebrowChars = computed(() => Array.from(props.eyebrow))
 .fx-ph-char {
   /* inline-block 才能吃 transform/filter；行内换行不受影响（标题是单行） */
   display: inline-block;
-  animation: fx-ph-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: fx-ph-rise 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .fx-ph-sub {
-  animation: fx-ph-fade-up 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.26s backwards;
+  animation: fx-ph-fade-up 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.12s backwards;
 }
 @keyframes fx-ph-fade {
   from {

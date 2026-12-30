@@ -15,9 +15,12 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
+  Eye,
+  EyeOff,
 } from 'lucide-vue-next'
 import { useI18n } from '@/composables/useI18n'
 import { useTheme, resolvedMode } from '@/composables/useTheme'
+import { usePrivacyVeil } from '@/composables/usePrivacyVeil'
 
 /**
  * Clearline 自定义标题栏（tauri.conf.json decorations:false 时接管系统标题栏）。
@@ -43,8 +46,14 @@ const emit = defineEmits<{
   navigate: [sub: string]
 }>()
 
-const { t } = useI18n()
+const { t, currentLang } = useI18n()
 const { toggleMode } = useTheme()
+const { veilOn, toggleVeil } = usePrivacyVeil()
+
+const commandHint = computed(() => (currentLang.value === 'en' ? 'Commands & navigate…' : '命令与跳转…'))
+const veilTooltip = computed(() =>
+  currentLang.value === 'en' ? 'Privacy veil · Ctrl+Alt+H' : '隐私面纱（模糊敏感内容）· Ctrl+Alt+H',
+)
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const isMaximized = ref(false)
@@ -117,7 +126,9 @@ const isDark = computed(() => resolvedMode.value === 'dark')
            （用户明确要求去掉）。分隔符与页面名只在有页面名时出现，登录页即整段不显示。 -->
       <template v-if="crumbLabel">
         <span class="tb-sep" data-tauri-drag-region />
-        <span class="tb-crumb" data-tauri-drag-region>{{ crumbLabel }}</span>
+        <Transition name="tb-text" mode="out-in">
+          <span :key="crumbLabel" class="tb-crumb" data-tauri-drag-region>{{ crumbLabel }}</span>
+        </Transition>
       </template>
       <button
         v-if="!minimal"
@@ -130,9 +141,9 @@ const isDark = computed(() => resolvedMode.value === 'dark')
       </button>
     </div>
 
-    <button v-if="!minimal" class="cmdk-btn" :title="t('titlebar_search', '搜索或命令…')" @click="emit('open-search')">
+    <button v-if="!minimal" class="cmdk-btn" :title="commandHint" @click="emit('open-search')">
       <Search :size="13" :stroke-width="2" />
-      <span class="cmdk-text">{{ t('titlebar_search', '搜索或命令…') }}</span>
+      <span class="cmdk-text">{{ commandHint }}</span>
       <kbd class="cmdk-kbd">Ctrl K</kbd>
     </button>
 
@@ -148,12 +159,26 @@ const isDark = computed(() => resolvedMode.value === 'dark')
         <span>AI</span>
       </button>
       <button
-        class="tb-btn"
+        v-if="!minimal"
+        type="button"
+        class="tb-btn tb-btn--veil"
+        :class="{ active: veilOn }"
+        :aria-pressed="veilOn"
+        :title="veilTooltip"
+        @click="toggleVeil()"
+      >
+        <EyeOff v-if="veilOn" :size="15" :stroke-width="1.8" />
+        <Eye v-else :size="15" :stroke-width="1.8" />
+      </button>
+      <button
+        class="tb-btn tb-btn--mode"
         :title="isDark ? t('mode_light', '切换为浅色') : t('mode_dark', '切换为深色')"
         @click="toggleMode()"
       >
-        <Sun v-if="isDark" :size="15" :stroke-width="1.8" />
-        <Moon v-else :size="15" :stroke-width="1.8" />
+        <Transition name="tb-icon" mode="out-in">
+          <Sun v-if="isDark" key="sun" :size="15" :stroke-width="1.8" />
+          <Moon v-else key="moon" :size="15" :stroke-width="1.8" />
+        </Transition>
       </button>
       <button
         v-if="!minimal"
@@ -335,6 +360,46 @@ const isDark = computed(() => resolvedMode.value === 'dark')
   background: var(--accent-light);
   color: var(--accent);
 }
+.tb-btn--veil.active {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.tb-btn--veil.active:hover {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.tb-text-enter-active,
+.tb-text-leave-active {
+  transition:
+    opacity 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+.tb-text-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.tb-text-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.tb-icon-enter-active,
+.tb-icon-leave-active {
+  transition:
+    opacity 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+.tb-icon-enter-from {
+  opacity: 0;
+  transform: rotate(-45deg) scale(0.85);
+}
+.tb-icon-leave-to {
+  opacity: 0;
+  transform: rotate(45deg) scale(0.85);
+}
+.tb-crumb {
+  display: inline-block;
+}
+
 .tb-bell .tb-dot {
   position: absolute;
   top: 5px;

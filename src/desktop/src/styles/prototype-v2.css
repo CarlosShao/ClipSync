@@ -432,7 +432,9 @@
   white-space: pre-wrap;
   /* 高度自适应：默认收拢到 2 行，悬停/聚焦时过渡撑开到 8 行（max-height 可动画） */
   max-height: 3.2em;
-  transition: max-height 220ms var(--ease);
+  transition:
+    max-height 220ms var(--ease),
+    filter 180ms var(--ease);
 }
 .clip-item:hover .clip-text,
 .clip-item.focused .clip-text {
@@ -646,8 +648,8 @@
 /* ---------- 设置页 ---------- */
 .set-layout {
   display: grid;
-  grid-template-columns: 172px 1fr;
-  gap: 22px;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: 26px;
   align-items: start;
 }
 .set-nav {
@@ -684,7 +686,7 @@
   font-weight: 600;
 }
 .set-group {
-  margin-bottom: 22px;
+  margin-bottom: 0;
   scroll-margin-top: 12px;
 }
 .set-group > .gt {
@@ -1164,3 +1166,72 @@
   font-size: 10.5px;
   color: var(--text-tertiary);
 }
+
+/* ---------- T5 视觉精修与隐私面纱兜底（本文件后于 globals 加载） ---------- */
+.page-title {
+  font-family: var(--font-sans);
+  letter-spacing: -0.015em;
+}
+.clip-stat-v {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.clip-stat-v--text {
+  font-family: var(--font-sans);
+}
+.clip-filter-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.clip-filter-row::-webkit-scrollbar {
+  display: none;
+}
+.clip-item {
+  transition:
+    border-color var(--ease-d) var(--ease),
+    box-shadow var(--ease-d) var(--ease),
+    transform var(--ease-d) var(--ease),
+    background-color var(--ease-d) var(--ease);
+}
+/* 菜单/picker 平滑 origin 缩放 + 淡入淡出退场（与 T6 行内类名兼容） */
+.more-dropdown,
+.fav-popover {
+  transform-origin: top right;
+}
+@keyframes clip-sync-sheen {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+.clip-thumb img,
+.ocr-snippet,
+.code-content,
+.pin-protected-blur {
+  transition: filter 180ms var(--ease);
+}
+html.privacy-veil .clip-text,
+html.privacy-veil .clip-thumb img,
+html.privacy-veil .ocr-snippet,
+html.privacy-veil .code-content,
+html.privacy-veil .pin-protected-blur {
+  filter: blur(8px);
+  transition:
+    filter 180ms var(--ease),
+    max-height 220ms var(--ease);
+}
+html.reduce-motion .clip-text,
+html.reduce-motion .clip-thumb img,
+html.reduce-motion .ocr-snippet,
+html.reduce-motion .code-content {
+  transition-duration: 0.01ms;
+}
+

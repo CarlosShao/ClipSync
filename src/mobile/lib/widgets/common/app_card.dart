@@ -117,7 +117,9 @@ class _AppCardState extends State<AppCard> {
         onPointerCancel: (_) => _setPressed(false),
         child: AnimatedScale(
           scale: _pressed ? 0.98 : 1.0,
-          duration: AppMotionV2.fast,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : AppMotionV2.fast,
           curve: Curves.easeOut,
           child: Material(
             color: effectiveColor,

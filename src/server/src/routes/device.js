@@ -9,6 +9,13 @@ import { apiLimiter } from '../middleware/rateLimiter.js';
 import { ensureDeviceQuota, getPlanByName } from '../middleware/subscriptionCheck.js';
 import { isFlagEnabled } from '../utils/featureFlags.js';
 import { getRedisClient } from '../utils/redis-client.js';
+import {
+  getCachedJson,
+  setCachedJson,
+  invalidateDevicesCache,
+  devicesCacheKey,
+  DEVICES_CACHE_TTL_SECONDS,
+} from '../utils/readCache.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { createSessionAndGenerateToken } from './auth.js';
 import { decryptField } from '../utils/encryption.js';
@@ -78,6 +85,7 @@ pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {  try {
       return res.status(400).json({ error: 'Corrupted pairing token' });
     }
     const userId = payload.userId;
+    await invalidateDevicesCache(userId);
     // 一次性使用：立即删除
     await redis.del(`pairing:${token}`);
 
@@ -202,10 +210,15 @@ pairingRouter.post('/pairing/redeem', apiLimiter, async (req, res) => {  try {
   }
 });
 
-// 获取用户所有设备
+// 获取用户所有设备（Redis 短缓存 20s，写路径精准失效；Redis 异常自动降级 DB）
 router.get('/', apiLimiter, async (req, res) => {
   try {
     const userId = req.userId;
+    const cached = await getCachedJson(devicesCacheKey(userId));
+    if (Array.isArray(cached)) {
+      return res.json(cached);
+    }
+
     const result = await pool.query(
       `SELECT id, device_name, device_type, platform, platform_version,
               app_version, is_online, last_seen_at, created_at, public_key
@@ -215,6 +228,7 @@ router.get('/', apiLimiter, async (req, res) => {
       [userId]
     );
 
+    await setCachedJson(devicesCacheKey(userId), result.rows, DEVICES_CACHE_TTL_SECONDS);
     res.json(result.rows);
   } catch (err) {
     logger.error('Get devices error:', { error: err.message });
@@ -288,6 +302,7 @@ router.post('/', apiLimiter, async (req, res) => {
       [device.id]
     );
 
+    await invalidateDevicesCache(userId);
     res.status(201).json(device);
   } catch (err) {
     logger.error('Register device error:', { error: err.message });
@@ -343,6 +358,7 @@ router.put('/:deviceId', apiLimiter, async (req, res) => {
       return res.status(404).json({ error: 'Device not found' });
     }
 
+    await invalidateDevicesCache(userId);
     res.json(result.rows[0]);
   } catch (err) {
     logger.error('Update device error:', { error: err.message });
@@ -369,6 +385,8 @@ router.delete('/:deviceId', apiLimiter, async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Device not found' });
     }
+
+    await invalidateDevicesCache(userId);
 
     // Broadcast device removal to other devices
     broadcastToUser(userId, {

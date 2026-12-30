@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/clipboard_item.dart';
 import '../services/api_service.dart';
 import '../services/app_exception.dart';
+import '../services/cache_service.dart';
 import '../services/e2e_crypto.dart';
 import '../services/item_actions_api_service.dart';
 import '../services/search_history_api_service.dart';
@@ -41,6 +42,17 @@ class ClipboardProvider extends ChangeNotifier {
 
   List<ClipboardItem> _items = [];
   bool _isLoading = false;
+  bool _isRevalidating = false;
+  int _requestGeneration = 0;
+  final Set<Object> _loadingTokens = <Object>{};
+
+  /// 隐私面纱（仅视觉防窥，不持久化开启状态）
+  static final ValueNotifier<bool> privacyVeilListenable =
+      ValueNotifier<bool>(false);
+
+  static void togglePrivacyVeil() {
+    privacyVeilListenable.value = !privacyVeilListenable.value;
+  }
 
   /// 最近一次失败的原始错误对象（AppException / 其他 Exception），
   /// UI 层经 friendlyError 映射 l10n 文案后展示（A3 解耦）
@@ -263,6 +275,7 @@ class ClipboardProvider extends ChangeNotifier {
 
   List<ClipboardItem> get items => _items;
   bool get isLoading => _isLoading;
+  bool get isRevalidating => _isRevalidating;
   Object? get error => _error;
   bool get hasMore => _hasMore;
 
@@ -321,62 +334,131 @@ class ClipboardProvider extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   /// 兼容旧签名：home_screen 调用 `loadItems(token, refresh: true)` 与 `loadItems(token)`。
-  Future<void> loadItems(String token, {bool refresh = false, bool forceRefresh = false}) async {
+  Future<void> loadItems(String token,
+      {bool refresh = false, bool forceRefresh = false}) async {
     if (refresh) {
-      await _fetchPage(token: token, page: 1, isRefresh: true, forceRefresh: forceRefresh);
+      await _fetchPage(
+        token: token,
+        page: 1,
+        isRefresh: true,
+        forceRefresh: forceRefresh,
+        swr: !forceRefresh,
+      );
     } else {
       await _loadMoreWithToken(token, forceRefresh: forceRefresh);
     }
   }
 
-  /// 按当前搜索/筛选状态刷新第 1 页（Wave 2 下拉刷新入口；token 从 TokenStore 解析）
-  Future<void> refresh({bool forceRefresh = false}) async {
+  /// 按当前搜索/筛选状态刷新第 1 页；下拉刷新默认强制联网（forceRefresh=true）。
+  Future<void> refresh({bool forceRefresh = true}) async {
     final token = await _resolveToken();
     if (token == null) return;
-    await _fetchPage(token: token, page: 1, isRefresh: true, forceRefresh: forceRefresh);
+    await _fetchPage(
+      token: token,
+      page: 1,
+      isRefresh: true,
+      forceRefresh: forceRefresh,
+      swr: false,
+    );
   }
 
   Future<void> _loadMoreWithToken(String token, {bool forceRefresh = false}) async {
-    if (!_hasMore || _isLoading) return;
-    await _fetchPage(token: token, page: _page, isRefresh: false, forceRefresh: forceRefresh);
+    if (!_hasMore || _isLoading || _isRevalidating) return;
+    await _fetchPage(
+      token: token,
+      page: _page,
+      isRefresh: false,
+      forceRefresh: forceRefresh,
+      swr: false,
+    );
   }
 
-  /// 拉取一页；返回是否成功（搜索历史记录等后续动作据此决定是否触发）。
-  ///
-  /// G3（C3 过期条目过滤·移动端侧）：结果映射时过滤已过期条目
-  /// （expiresAt 非空且早于当前时刻；服务端侧过滤由服务端另行实施）。
-  /// 过滤后若本页为空且服务端还有下一页，自动续拉（上限
-  /// [_kMaxExpiredSkipPages] 页），避免整页全是过期条目时出现「假空态」；
-  /// 页码推进到实际取到的最后一页，保持分页计数大致正确。
+  /// 拉取一页；带 generation 防竞态与加载 token 计数，支持第 1 页 SWR。
   Future<bool> _fetchPage({
     required String token,
     required int page,
     required bool isRefresh,
     bool forceRefresh = false,
+    bool swr = false,
   }) async {
+    final int gen = isRefresh ? ++_requestGeneration : _requestGeneration;
+    final loadToken = Object();
+    _loadingTokens.add(loadToken);
     _isLoading = true;
     _error = null;
-    final shouldNotify = isRefresh || _items.isEmpty;
-    if (shouldNotify) notifyListeners();
+
+    // 捕获本次请求筛选快照，避免在途期间筛选字段被修改污染后续续拉/缓存键
+    final String? contentType = _contentTypeFilter;
+    final String? search = _searchQuery;
+    final bool? favorites = _favoritesOnly ? true : null;
+    final String? deviceId = _filterDeviceId;
+    final String? dateFrom = _resolveDateFrom();
+    final String? dateTo = _resolveDateTo();
+    final String? view = _archiveView ? 'archive' : null;
+    final cacheKey = ApiService.clipboardListCacheKey(
+      page: page,
+      contentType: contentType,
+      search: search,
+      favorites: favorites,
+      deviceId: deviceId,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      view: view,
+    );
+
+    bool showedSnapshot = false;
+    if (isRefresh && page == 1 && swr && !forceRefresh) {
+      final cachedMap = await CacheService.instance
+          .get<Map<String, dynamic>>(cacheKey);
+      if (gen != _requestGeneration) {
+        _loadingTokens.remove(loadToken);
+        return false;
+      }
+      if (cachedMap != null && cachedMap.isNotEmpty) {
+        final cachedPage = ClipboardPage.fromJson(cachedMap);
+        final prepared = await _preparePageItems(cachedPage.items);
+        if (gen != _requestGeneration) {
+          _loadingTokens.remove(loadToken);
+          return false;
+        }
+        if (prepared.isNotEmpty) {
+          _items = prepared;
+          _totalItems = cachedPage.total;
+          _hasMore = cachedPage.hasMore;
+          _page = 2;
+          showedSnapshot = true;
+          // SWR 命中：立即展示非 loading 数据，后台校验只置 isRevalidating
+          _isLoading = false;
+          _isRevalidating = true;
+          notifyListeners();
+        }
+      }
+    }
+
+    if (!showedSnapshot) {
+      notifyListeners();
+    }
 
     try {
-      // 单页请求收敛为局部函数：自动续拉复用同一套筛选参数
+      final bool bypassCache = forceRefresh || showedSnapshot;
       Future<ClipboardPage> fetchPage(int p) => _api.getClipboardItems(
             token,
             page: p,
-            contentType: _contentTypeFilter,
-            search: _searchQuery,
-            favorites: _favoritesOnly ? true : null,
-            deviceId: _filterDeviceId,
-            dateFrom: _resolveDateFrom(),
-            dateTo: _resolveDateTo(),
-            view: _archiveView ? 'archive' : null,
-            forceRefresh: forceRefresh,
+            contentType: contentType,
+            search: search,
+            favorites: favorites,
+            deviceId: deviceId,
+            dateFrom: dateFrom,
+            dateTo: dateTo,
+            view: view,
+            forceRefresh: bypassCache,
           );
 
       ClipboardPage result = await fetchPage(page);
+      if (gen != _requestGeneration) return false;
       // B10：页内条目后处理 = G3 过期过滤 + E2E 条目解密（明文回填/占位）
       List<ClipboardItem> newItems = await _preparePageItems(result.items);
+      if (gen != _requestGeneration) return false;
 
       // 假空态保护：本页可见条目为 0 且还有下一页 → 自动续拉一页
       int fetchedPage = page;
@@ -387,7 +469,9 @@ class ClipboardProvider extends ChangeNotifier {
         skippedPages++;
         fetchedPage = page + skippedPages;
         result = await fetchPage(fetchedPage);
+        if (gen != _requestGeneration) return false;
         newItems = await _preparePageItems(result.items);
+        if (gen != _requestGeneration) return false;
       }
 
       if (isRefresh) {
@@ -413,11 +497,20 @@ class ClipboardProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } on Exception catch (e) {
+      if (gen != _requestGeneration) return false;
       _error = e;
       notifyListeners();
       return false;
     } finally {
-      _isLoading = false;
+      final bool wasLoading = _isLoading;
+      _loadingTokens.remove(loadToken);
+      _isLoading = _loadingTokens.isNotEmpty;
+      if (gen == _requestGeneration) {
+        _isRevalidating = false;
+      }
+      if (gen == _requestGeneration || wasLoading != _isLoading) {
+        notifyListeners();
+      }
     }
   }
 
@@ -619,7 +712,13 @@ class ClipboardProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    return _fetchPage(token: token, page: 1, isRefresh: true);
+    return _fetchPage(
+      token: token,
+      page: 1,
+      isRefresh: true,
+      forceRefresh: false,
+      swr: true,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -701,6 +800,7 @@ class ClipboardProvider extends ChangeNotifier {
   Future<void> toggleFavorite(String? token, String itemId) async {
     try {
       final result = await _api.toggleFavorite(token, itemId);
+      unawaited(CacheService.instance.invalidateClipboardLists());
       final index = _items.indexWhere((item) => item.id == itemId);
       if (index != -1) {
         final serverFavorite = result?['isFavorite'];
@@ -719,6 +819,7 @@ class ClipboardProvider extends ChangeNotifier {
   Future<void> deleteItem(String? token, String itemId) async {
     try {
       await _api.deleteClipboardItem(token, itemId);
+      unawaited(CacheService.instance.invalidateClipboardLists());
       _items.removeWhere((item) => item.id == itemId);
       if (_totalItems > 0) _totalItems--;
       notifyListeners();
@@ -784,6 +885,7 @@ class ClipboardProvider extends ChangeNotifier {
     try {
       final Map<String, dynamic>? result =
           await _itemActions.setExpiry(token, itemId, expiresAt);
+      unawaited(CacheService.instance.invalidateClipboardLists());
       // 服务端权威值回写（清除时响应 expiresAt 为 null，走 withoutExpiry）
       final DateTime? serverExpiry = _parseDate(result?['expiresAt']);
       final int idx = _items.indexWhere((item) => item.id == itemId);
@@ -809,6 +911,7 @@ class ClipboardProvider extends ChangeNotifier {
   Future<void> setArchived(String? token, String itemId, bool archived) async {
     try {
       await _itemActions.setArchived(token, itemId, archived);
+      unawaited(CacheService.instance.invalidateClipboardLists());
       final int index = _items.indexWhere((item) => item.id == itemId);
       if (index != -1) {
         if (archived == _archiveView) {
@@ -834,6 +937,7 @@ class ClipboardProvider extends ChangeNotifier {
     try {
       final Map<String, dynamic>? result =
           await _itemActions.updateTags(token, itemId, tags);
+      unawaited(CacheService.instance.invalidateClipboardLists());
       final int index = _items.indexWhere((item) => item.id == itemId);
       if (index != -1) {
         final dynamic meta = result?['metadata'];
@@ -941,6 +1045,7 @@ class ClipboardProvider extends ChangeNotifier {
   /// 成功 → 明文入列表；失败（本设备不在 keys 等）→ '[E2E]' 占位入列表，
   /// 不崩溃、不把密文当内容。解密含网络+密码学操作，走 _handleNewE2eItem 异步执行。
   void handleNewItem(Map<String, dynamic> data) {
+    unawaited(CacheService.instance.invalidateClipboardLists());
     final raw = data['item'];
     final itemJson = raw is Map<String, dynamic> ? raw : data;
     if (itemJson['id'] == null) return;
@@ -1002,6 +1107,7 @@ class ClipboardProvider extends ChangeNotifier {
 
   /// Handle batch updates
   void handleBatchUpdate(List<Map<String, dynamic>> items) {
+    unawaited(CacheService.instance.invalidateClipboardLists());
     var hasChanges = false;
     for (final itemData in items) {
       final newItem = ClipboardItem.fromJson(itemData);
@@ -1020,6 +1126,7 @@ class ClipboardProvider extends ChangeNotifier {
   }
 
   void handleDeletedItem(String itemId) {
+    unawaited(CacheService.instance.invalidateClipboardLists());
     final before = _items.length;
     _items.removeWhere((item) => item.id == itemId);
     if (_items.length < before && _totalItems > 0) _totalItems--;
@@ -1027,6 +1134,7 @@ class ClipboardProvider extends ChangeNotifier {
   }
 
   void handleBatchDeleted(List<String> ids) {
+    unawaited(CacheService.instance.invalidateClipboardLists());
     final before = _items.length;
     _items.removeWhere((item) => ids.contains(item.id));
     final removedCount = before - _items.length;
@@ -1037,6 +1145,7 @@ class ClipboardProvider extends ChangeNotifier {
   }
 
   void handleFavoriteChanged(String itemId, bool isFavorite) {
+    unawaited(CacheService.instance.invalidateClipboardLists());
     final index = _items.indexWhere((item) => item.id == itemId);
     if (index != -1) {
       _items[index] = _items[index].copyWith(
@@ -1049,6 +1158,10 @@ class ClipboardProvider extends ChangeNotifier {
 
   /// 清除缓存
   void clearCache() {
+    _requestGeneration++;
+    _loadingTokens.clear();
+    _isLoading = false;
+    _isRevalidating = false;
     _items.clear();
     _totalItems = 0;
     _page = 1;
