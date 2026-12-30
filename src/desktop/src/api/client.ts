@@ -80,6 +80,8 @@ export interface ApiResponse<T = any> {
   status: number
   /** 429 限流时后端 Retry-After 头解析出的剩余秒数（真实限流结束时间） */
   retryAfter?: number
+  /** 请求被 AbortController 中止（调用方不应弹错误提示或写 loadError） */
+  aborted?: boolean
 }
 
 // ============================================
@@ -192,12 +194,67 @@ function forceLogout() {
   }
 }
 
+// GET 在途单飞表：key = method + path + Authorization token（不同用户/token 不共享）。
+// 仅调用方未传 opts.signal 时共享；传了 signal 的请求独立生命周期，绝不合并。
+const inflightGet = new Map<string, Promise<ApiResponse<any>>>()
+
+/** 合并外部 signal 与超时 timer；请求结束后调用 cleanup 清理监听与定时器，避免悬挂 controller */
+function createMergedSignal(
+  external: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const onExternalAbort = () => controller.abort()
+  if (external) {
+    if (external.aborted) controller.abort()
+    else external.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  if (timeoutMs > 0 && !controller.signal.aborted) {
+    timer = setTimeout(() => controller.abort(), timeoutMs)
+  }
+  const cleanup = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+    external?.removeEventListener('abort', onExternalAbort)
+  }
+  return { signal: controller.signal, cleanup }
+}
+
 /**
  * 通用 JSON 请求封装。
- * 第 4 参 opts.signal 为可选的外界中止信号（C1：复制后自动摘要需在发起新请求前
- * abort 在途请求）；未传时沿用内置 30s 超时信号，行为与之前完全一致。
+ * GET 且未传 opts.signal 时自动在途去重（共享同一 Promise）；
+ * 传了 opts.signal 时独立请求并合并外部 signal 与 30s 超时信号。
  */
-export async function api<T = any>(
+export function api<T = any>(
+  method: string,
+  path: string,
+  body?: any,
+  opts?: { signal?: AbortSignal },
+): Promise<ApiResponse<T>> {
+  const upperMethod = method.toUpperCase()
+  const canShare = upperMethod === 'GET' && !opts?.signal
+  let inflightKey = ''
+  if (canShare) {
+    try {
+      inflightKey = `${upperMethod}:${path}:Bearer ${useConfigStore().config.token || ''}`
+    } catch {
+      inflightKey = `${upperMethod}:${path}`
+    }
+    const existing = inflightGet.get(inflightKey)
+    if (existing) return existing as Promise<ApiResponse<T>>
+  }
+  const p = doApiRequest<T>(upperMethod, path, body, opts)
+  if (canShare) {
+    inflightGet.set(inflightKey, p)
+    void p.finally(() => {
+      if (inflightGet.get(inflightKey) === p) inflightGet.delete(inflightKey)
+    })
+  }
+  return p
+}
+
+async function doApiRequest<T = any>(
   method: string,
   path: string,
   body?: any,
@@ -228,18 +285,22 @@ export async function api<T = any>(
   const REQUEST_TIMEOUT_MS = 30_000
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (opts?.signal?.aborted) {
+      return { ok: false, status: 0, error: 'Aborted', aborted: true }
+    }
     // Authorization 每轮重建：401 刷新后 config.config.token 已更新，重试必须带新 token
     const token = config.config.token
     if (token) headers['Authorization'] = `Bearer ${token}`
+    else delete headers['Authorization']
 
+    const { signal, cleanup } = createMergedSignal(opts?.signal, REQUEST_TIMEOUT_MS)
     try {
       const res = await fetch(`${config.serverUrl}${path}`, {
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined,
         credentials: 'include',
-        // 传入外部 signal 时由调用方负责超时/中止策略；未传时沿用内置 30s 超时
-        signal: opts?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal,
       })
 
       if (res.status === 429 && attempt < MAX_RETRIES) {
@@ -295,8 +356,13 @@ export async function api<T = any>(
         }
       return { ok: true, status: res.status, data: json }
     } catch (e: any) {
-      // 网络错误不重试（非 429）；超时/断网归入 status 0
+      // 网络错误不重试（非 429）；超时/断网/中止归入 status 0
+      if (opts?.signal?.aborted || e?.name === 'AbortError') {
+        return { ok: false, status: 0, error: String(e?.message || e), aborted: !!opts?.signal?.aborted }
+      }
       return { ok: false, status: 0, error: String(e.message || e) }
+    } finally {
+      cleanup()
     }
   }
 

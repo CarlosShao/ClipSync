@@ -40,6 +40,7 @@ import {
   HASH_TTL,
   pollIntervalMs,
   maxHistoryCap,
+  isRevalidating,
   markCopiedFlash,
   markRecentArrival,
   type ClipItem,
@@ -68,6 +69,7 @@ import {
   syncDeletions,
   trimToMaxHistory,
   decryptIfE2e,
+  applyRealtimeMessage,
 } from './clipboardLoad'
 import { isE2eItem } from '@/utils/e2eCrypto'
 
@@ -193,6 +195,33 @@ async function readAndUpload() {
   } catch (e) {
     console.warn('[Clipboard] Poll error:', e)
   }
+}
+
+// 复制原图下载在途去重：防止双击/连点重复拉 /download 原图
+const originalImageInflight = new Map<string, Promise<string>>()
+
+async function fetchOriginalImageDataUrl(id: string): Promise<string> {
+  const inflight = originalImageInflight.get(id)
+  if (inflight) return inflight
+  const p = (async () => {
+    try {
+      const res = await apiBlob('GET', `/api/media/${id}/download`)
+      if (res && res.ok) {
+        const blob = await res.blob()
+        return await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onloadend = () => resolve(reader.result as string)
+          reader.onerror = reject
+          reader.readAsDataURL(blob)
+        })
+      }
+    } finally {
+      originalImageInflight.delete(id)
+    }
+    return ''
+  })()
+  originalImageInflight.set(id, p)
+  return p
 }
 
 export function useClipboard() {
@@ -564,40 +593,11 @@ export function useClipboard() {
         return false
       }
       if (item.type === 'image') {
-        // 图片：优先用本地完整 data URL，若为 blob URL 直接读取转为 base64 data URL
-        let dataUrl = item.content || item.preview || ''
-        if (dataUrl.startsWith('blob:')) {
-          try {
-            const resp = await fetch(dataUrl)
-            if (resp.ok) {
-              const blob = await resp.blob()
-              dataUrl = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader()
-                reader.onloadend = () => resolve(reader.result as string)
-                reader.onerror = reject
-                reader.readAsDataURL(blob)
-              })
-            }
-          } catch {
-            /* fallback to apiBlob */
-          }
-        }
-        if (!dataUrl || dataUrl.startsWith('[Image') || !dataUrl.startsWith('data:')) {
-          try {
-            // 优先从 /download 下载全量原图
-            const res = await apiBlob('GET', `/api/media/${item.id}/download`)
-            if (res && res.ok) {
-              const blob = await res.blob()
-              dataUrl = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader()
-                reader.onloadend = () => resolve(reader.result as string)
-                reader.onerror = reject
-                reader.readAsDataURL(blob)
-              })
-            }
-          } catch {
-            /* ignore */
-          }
+        // 图片复制必须使用清晰原图：item.preview 现在只是缩略图 blob URL，不能直接当原图写剪贴板。
+        // 本地刚上传/已缓存的完整 data URL 可直接用；否则按需从 /download 拉原图（带并发去重）。
+        let dataUrl = item.content?.startsWith('data:') ? item.content : ''
+        if (!dataUrl || dataUrl.startsWith('[Image')) {
+          dataUrl = await fetchOriginalImageDataUrl(item.id)
         }
         if (!dataUrl || !dataUrl.startsWith('data:')) {
           try {
@@ -691,7 +691,13 @@ export function useClipboard() {
             const plain = await decryptIfE2e(full.data.contentEncrypted, full.data.metadata ?? item.metadata)
             if (plain !== null && !(plain === '' && isE2eItem(full.data.metadata ?? item.metadata))) {
               textContent = plain
-              cacheContent(item.id, plain)
+              const meta = full.data.metadata ?? item.metadata
+              cacheContent(item.id, plain, {
+                persist: !isE2eItem(meta),
+                sensitive: isE2eItem(meta) || itemPw.isItemProtected(item) || !!(meta as any)?.protected || !!(meta as any)?.sensitive,
+                version: item.contentVersion,
+                metadata: meta,
+              })
             }
           }
         } catch (e: any) {
@@ -961,6 +967,7 @@ export function useClipboard() {
     items.value.unshift({
       id: localId,
       type: 'file',
+      contentKind: 'file',
       content: displayContent,
       source: 'Desktop',
       timestamp: Date.now(),
@@ -1172,6 +1179,8 @@ export function useClipboard() {
     batchMode,
     polling,
     loading,
+    isRevalidating,
+    applyRealtimeMessage,
     offlineQueueSize,
     totalItems,
     mainTotalItems,
@@ -1205,7 +1214,7 @@ export function useClipboard() {
     clearSearch,
     toggleBatch,
     uploadFileItem,
-    refresh: loadClipboardItems,
+    refresh: () => loadClipboardItems({ page: 1, append: false }),
     syncDeletions,
     resetImages,
     clearContentCache,

@@ -1,4 +1,5 @@
 import { ref, computed, reactive } from 'vue'
+import { clearMemoryQuerySnapshots } from '@/services/cache/querySnapshotCache'
 
 export interface ClipItem {
   id: string
@@ -22,6 +23,10 @@ export interface ClipItem {
   pinned?: boolean
   // === 用户侧自动过期字段 ===
   expiresAt?: string | null
+  // === 富内容 / OCR / 内容版本（T3 冻结契约） ===
+  ocrText?: string
+  contentKind?: 'text' | 'code' | 'color' | 'link' | 'image' | 'file'
+  contentVersion?: string
 }
 
 // === SINGLETON STATE - module-level refs shared across all callers ===
@@ -53,6 +58,11 @@ export const activeFilter = ref<ClipboardFilter>(loadSavedFilter())
 export const batchMode = ref(false)
 export const polling = ref(false)
 export const loading = ref(false)
+// SWR 后台校验中：已有列表/快照展示时不闪骨架，由细进度线或状态点呈现
+export const isRevalidating = ref(false)
+// 最近一次非 append 请求命中的游标（供 loadMore 使用）
+export const currentNextCursor = ref<string | null>(null)
+export const activeQueryKey = ref('')
 // 分页状态 — 解决"删除后刷新总是固定 50 条"的感知问题。
 // 后端是硬删（已验证），但前端每次只拉 page1(limit50)，删除可见项后旧条目滚入 page1，
 // 让人以为删除没生效。改为：展示服务器总数 + "加载更多"按钮拉取后续分页。
@@ -203,6 +213,9 @@ export function resetClipboardState() {
   activeFilter.value = 'all'
   batchMode.value = false
   loading.value = false
+  isRevalidating.value = false
+  currentNextCursor.value = null
+  activeQueryKey.value = ''
   loadingMore.value = false
   currentPage.value = 1
   totalItems.value = 0
@@ -211,6 +224,7 @@ export function resetClipboardState() {
   clipViewSeg.value = 'timeline'
   loadError.value = null
   advancedFilters.value = { deviceId: '', dateFrom: '', dateTo: '' }
+  clearMemoryQuerySnapshots()
   recentUploadHashes.clear()
   recentArrivals.clear()
   copiedFlashes.clear()

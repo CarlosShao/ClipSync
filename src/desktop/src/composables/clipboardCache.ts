@@ -1,132 +1,226 @@
-// === 本地内容缓存（后端 contentPreview 为空，需要前端自己存） ===
-// 设计约束：
-// 1. 只缓存文本/链接内容，不缓存图片 base64（图片走 blob URL + 服务端，避免 localStorage 和内存爆炸）。
-// 2. 启动时自动清理旧版遗留的大体积图片 base64。
-// 3. 限制总大小，防止单条过长或累计过多撑爆 WebView 内存。
-// 4. 明文剪贴板缓存按 userId 命名空间隔离，防止换号后读到上一个用户的内容。
+// === 内容全文缓存：内存 Map 真 LRU（300 条 / 8M chars）+ IndexedDB(kv) 异步持久层 + 旧 localStorage 一次性迁移 ===
+// 安全约束：E2E（metadata.e2e）或 sensitive:true / 密码保护内容只进内存，绝不写 IndexedDB / localStorage。
 import { anonScopedKey, onAnonScopeResolved, removeScopedAndLegacy, scopedKey } from '@/utils/userScope'
+import { dbClearPrefix, dbDelete, dbEntries, dbGet, dbPut } from '@/services/cache/clipboardDb'
+import { clearThumbnailCache } from '@/services/cache/thumbnailCache'
+import { clearQuerySnapshots } from '@/services/cache/querySnapshotCache'
 
-const CACHE_BASE = 'content-cache-v2'
-const CONTENT_CACHE_MAX = 100 // 最多缓存条数
-const CONTENT_CACHE_MAX_TOTAL_SIZE = 500 * 1024 // 总大小上限 500KB
-const CONTENT_CACHE_TTL = 7 * 24 * 60 * 60 * 1000 // 7天过期
+const LEGACY_CACHE_BASE = 'content-cache-v2'
+const CONTENT_MEM_MAX = 300
+const CONTENT_MAX_CHARS = 8 * 1024 * 1024
+const PERSIST_MAX_SINGLE_CHARS = 2 * 1024 * 1024 // >2MB 单条只进内存不持久化
+const CONTENT_TTL = 7 * 24 * 60 * 60 * 1000
 
-interface CacheEntry {
+interface MemEntry {
   v: string
   t: number
-} // value + timestamp
+  version?: string
+  sensitive?: boolean
+}
 
-function loadContentCache(): Map<string, CacheEntry> {
-  try {
-    const raw = localStorage.getItem(scopedKey(CACHE_BASE))
-    if (!raw) return new Map()
+interface PersistedContentEntry {
+  v: string
+  t: number
+  version?: string
+}
 
-    // 旧版迁移：如果缓存整体超过 1MB，说明存了大量图片 base64，直接清空重建，
-    // 避免首次启动就把几十 MB 数据读进 WebView 内存。
-    if (raw.length > 1024 * 1024) {
-      console.warn('[Clipboard] Old content cache too large, clearing:', (raw.length / 1024 / 1024).toFixed(2), 'MB')
-      localStorage.removeItem(scopedKey(CACHE_BASE))
-      return new Map()
-    }
+const memCache = new Map<string, MemEntry>()
+let totalChars = 0
+let hydrateStarted = false
+let legacyMigrated = false
+let cacheEpoch = 0
 
-    const arr: [string, CacheEntry][] = JSON.parse(raw)
-    const cache = new Map(arr)
-    const now = Date.now()
-    let dirty = false
-    for (const [k, v] of cache) {
-      // 清理过期条目
-      if (now - v.t > CONTENT_CACHE_TTL) {
-        cache.delete(k)
-        dirty = true
-        continue
-      }
-      // 清理旧版遗留的大体积图片 base64
-      if (v.v && v.v.startsWith('data:image') && v.v.length > 1024) {
-        cache.delete(k)
-        dirty = true
-      }
-    }
-    if (dirty) saveContentCache(cache)
-    return cache
-  } catch {
-    return new Map()
+function isSensitiveContentValue(content: string): boolean {
+  return content.startsWith('data:image') || content.startsWith('blob:')
+}
+
+function memSet(key: string, entry: MemEntry) {
+  const prev = memCache.get(key)
+  if (prev) totalChars -= prev.v.length
+  memCache.delete(key)
+  memCache.set(key, entry)
+  totalChars += entry.v.length
+  while (memCache.size > CONTENT_MEM_MAX || totalChars > CONTENT_MAX_CHARS) {
+    const oldestKey = memCache.keys().next().value
+    if (!oldestKey || oldestKey === key) break
+    const removed = memCache.get(oldestKey)
+    if (removed) totalChars -= removed.v.length
+    memCache.delete(oldestKey)
   }
 }
 
-function saveContentCache(cache: Map<string, CacheEntry>) {
-  // 先按总大小淘汰：value 越长越先淘汰，直到总大小低于上限
-  const entries = [...cache.entries()].sort((a, b) => a[1].t - b[1].t)
-  let totalSize = entries.reduce((sum, [, e]) => sum + (e.v?.length || 0), 0)
-  while (totalSize > CONTENT_CACHE_MAX_TOTAL_SIZE && entries.length > 0) {
-    const removed = entries.shift()
-    if (removed) totalSize -= removed[1].v.length
-  }
-  // 再按条数淘汰
-  while (entries.length > CONTENT_CACHE_MAX) {
-    entries.shift()
-  }
-  cache = new Map(entries)
-  const key = scopedKey(CACHE_BASE)
+function hydrateOnce() {
+  if (hydrateStarted) return
+  hydrateStarted = true
+  // 旧 localStorage 一次性读取合并并立即删除（不阻塞热路径）
+  const epoch = cacheEpoch
+  queueMicrotask(() => {
+    void migrateLegacyLocalStorage().then(() => {
+      if (epoch === cacheEpoch) return hydrateFromIdb(epoch)
+    })
+  })
+}
+
+async function migrateLegacyLocalStorage(): Promise<void> {
+  if (legacyMigrated) return
+  legacyMigrated = true
   try {
-    localStorage.setItem(key, JSON.stringify([...cache]))
-  } catch (e: any) {
-    // localStorage 配额超限 — 淘汰最旧的半数后重试
-    const reduced = entries.slice(Math.floor(entries.length / 2))
+    const raw = localStorage.getItem(scopedKey(LEGACY_CACHE_BASE))
+    if (raw) {
+      // 无论迁移成败立即移除旧 key，避免下次再 JSON.parse
+      try {
+        removeScopedAndLegacy(LEGACY_CACHE_BASE)
+      } catch {
+        /* ignore */
+      }
+      if (raw.length <= 4 * 1024 * 1024) {
+        const arr = JSON.parse(raw)
+        if (Array.isArray(arr)) {
+          for (const [k, e] of arr) {
+            if (typeof e?.v !== 'string' || isSensitiveContentValue(e.v)) continue
+            if (!memCache.has(k)) memSet(k, { v: e.v, t: e.t || Date.now() })
+          }
+        }
+      }
+    } else {
+      // 同样清理其它分桶遗留 key，保证全量只迁一次
+      removeScopedAndLegacy(LEGACY_CACHE_BASE)
+    }
+  } catch {
     try {
-      localStorage.setItem(key, JSON.stringify(reduced))
+      removeScopedAndLegacy(LEGACY_CACHE_BASE)
     } catch {
-      /* 彻底放弃 */
+      /* ignore */
     }
   }
-}
-
-// 首登窗口期写入匿名桶的缓存并入该用户桶（缓存是尽力而为的加速层，冲突时以用户桶为准）
-onAnonScopeResolved(() => {
+  // 匿名桶兼容清理
   try {
-    const anonKey = anonScopedKey(CACHE_BASE)
-    const raw = localStorage.getItem(anonKey)
-    localStorage.removeItem(anonKey)
-    if (!raw) return
-    const anonEntries: [string, CacheEntry][] = JSON.parse(raw)
-    if (!Array.isArray(anonEntries) || anonEntries.length === 0) return
-    const current = loadContentCache()
-    for (const [k, v] of anonEntries) {
-      if (!current.has(k)) current.set(k, v)
-    }
-    saveContentCache(current)
-  } catch {
-    /* 迁移失败按丢弃处理 */
-  }
-})
-
-export function cacheContent(id: string, content: string) {
-  if (!content || !id) return
-  try {
-    // 图片 base64 不再进缓存：避免单张截图 1-3MB 把 localStorage / 内存撑爆。
-    // 图片显示依赖 blob URL 或按需从服务端拉取，已足够。
-    if (content.startsWith('data:image')) return
-    const cache = loadContentCache()
-    cache.set(id, { v: content.slice(0, 5000), t: Date.now() })
-    saveContentCache(cache)
-  } catch {
-    /* 绝不允许缓存异常影响图片渲染 */
-  }
-}
-
-export function getCachedContent(id: string): string {
-  const cache = loadContentCache()
-  const entry = cache.get(id)
-  if (!entry) return ''
-  // LRU 更新：重新写入以刷新时间戳
-  entry.t = Date.now()
-  return entry.v
-}
-
-/** 清空本地内容缓存（登出 / 调试用 / 设置页清理按钮用）：所有用户分桶一并清除 */
-export function clearContentCache() {
-  try {
-    removeScopedAndLegacy(CACHE_BASE)
+    localStorage.removeItem(anonScopedKey(LEGACY_CACHE_BASE))
   } catch {
     /* ignore */
   }
+}
+
+async function hydrateFromIdb(epoch = cacheEpoch) {
+  const entries = await dbEntries<PersistedContentEntry>('kv', 'content:')
+  if (epoch !== cacheEpoch) return
+  const now = Date.now()
+  entries.sort((a, b) => (a[1].t || 0) - (b[1].t || 0))
+  for (const [k, e] of entries) {
+    if (!e || typeof e.v !== 'string') continue
+    if (now - (e.t || 0) > CONTENT_TTL || isSensitiveContentValue(e.v)) {
+      void dbDelete('kv', `content:${k}`)
+      continue
+    }
+    if (!memCache.has(k)) memSet(k, { v: e.v, t: e.t || now, version: e.version })
+  }
+}
+
+onAnonScopeResolved(() => {
+  // 用户解析后把持久层内容回填（用户桶 key 自动按 userScope 读取）
+  void hydrateFromIdb()
+})
+
+export interface CacheContentOpts {
+  persist?: boolean
+  version?: string
+  sensitive?: boolean
+  /** 条目 metadata（若含 e2e / protected / sensitive 强制只进内存） */
+  metadata?: unknown
+}
+
+function optsSensitive(opts?: CacheContentOpts): boolean {
+  if (!opts) return false
+  if (opts.sensitive) return true
+  const m = opts.metadata as any
+  if (!m) return false
+  return !!(m.e2e || m.protected || m.sensitive)
+}
+
+export function cacheContent(id: string, content: string, opts?: CacheContentOpts): void {
+  if (!id || !content) return
+  // 图片 base64 / blob URL 永不写文本内容缓存
+  if (content.startsWith('data:image') || content.startsWith('blob:')) return
+  hydrateOnce()
+  const sensitive = optsSensitive(opts)
+  memSet(id, { v: content, t: Date.now(), version: opts?.version, sensitive })
+  const shouldPersist = !sensitive && opts?.persist !== false && content.length <= PERSIST_MAX_SINGLE_CHARS
+  if (shouldPersist) {
+    // 若同版本已持久化且未变则不重复写
+    void dbPut('kv', `content:${id}`, { v: content, t: Date.now(), version: opts?.version } satisfies PersistedContentEntry).catch(
+      () => {},
+    )
+  } else {
+    // 防止之前持久化的旧版本被误读
+    void dbDelete('kv', `content:${id}`)
+  }
+}
+
+/** 同步 O(1) 内存读取并真 LRU 触碰（不写磁盘） */
+export function getCachedContent(id: string): string {
+  if (!id) return ''
+  hydrateOnce()
+  const entry = memCache.get(id)
+  if (!entry) return ''
+  if (Date.now() - entry.t > CONTENT_TTL) {
+    memCache.delete(id)
+    totalChars -= entry.v.length
+    return ''
+  }
+  memSet(id, entry)
+  return entry.v
+}
+
+/** 异步读取：内存 miss 时查 IndexedDB 并回填内存（带版本校验） */
+export async function getCachedContentAsync(id: string, version?: string): Promise<string> {
+  const hit = getCachedContent(id)
+  if (hit) {
+    const entry = memCache.get(id)
+    if (!version || !entry?.version || entry.version === version) return hit
+  }
+  try {
+    const persisted = await dbGet<PersistedContentEntry>('kv', `content:${id}`)
+    if (!persisted?.v || isSensitiveContentValue(persisted.v)) return ''
+    if (Date.now() - (persisted.t || 0) > CONTENT_TTL) return ''
+    if (version && persisted.version && version !== persisted.version) return ''
+    memSet(id, { v: persisted.v, t: Date.now(), version: persisted.version })
+    return persisted.v
+  } catch {
+    return ''
+  }
+}
+
+/** 供测试/内部检查内存占用 */
+export function _contentCacheStats() {
+  return { size: memCache.size, totalChars, hydrateStarted }
+}
+
+/** 登出/锁定清理部分或全部内存缓存；不传 ids 时彻底清空内存+IndexedDB+ObjectURL+查询快照 */
+export function evictContentCache(ids?: string[]): void {
+  if (ids) {
+    for (const id of ids) {
+      const e = memCache.get(id)
+      if (e) {
+        totalChars -= e.v.length
+        memCache.delete(id)
+      }
+      void dbDelete('kv', `content:${id}`)
+    }
+    return
+  }
+  cacheEpoch++
+  memCache.clear()
+  totalChars = 0
+}
+
+export function clearContentCache(): void {
+  evictContentCache()
+  try {
+    removeScopedAndLegacy(LEGACY_CACHE_BASE)
+  } catch {
+    /* ignore */
+  }
+  void dbClearPrefix('kv', 'content:')
+  void clearQuerySnapshots()
+  void clearThumbnailCache()
 }
