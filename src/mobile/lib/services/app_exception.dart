@@ -142,6 +142,12 @@ class AppErrorCodes {
   /// 系统公告列表获取失败（CO-35 公告页）
   static const String fetchAnnouncementsFailed = 'fetchAnnouncementsFailed';
 
+  /// 提交用户反馈失败（T5 意见反馈）
+  static const String submitFeedbackFailed = 'submitFeedbackFailed';
+
+  /// 检查应用更新失败（T5 自动更新）
+  static const String checkUpdateFailed = 'checkUpdateFailed';
+
   /// 搜索历史获取/记录/清空失败（C2；arb 无专属 key，映射 detail/errorUnknown）
   static const String fetchSearchHistoryFailed = 'fetchSearchHistoryFailed';
 
@@ -270,6 +276,10 @@ String? _localizedMessage(AppLocalizations l10n, String code) {
     case AppErrorCodes.fetchAnnouncementsFailed:
       // CO-35：公告页加载失败（arb 专属 key announcementsLoadFailed）
       return l10n.announcementsLoadFailed;
+    case AppErrorCodes.submitFeedbackFailed:
+      return l10n.feedbackSubmitFailed;
+    case AppErrorCodes.checkUpdateFailed:
+      return l10n.updateCheckFailed;
     // C5：fetchSharedLinksFailed / createSharedLinkFailed /
     // revokeSharedLinkFailed / markNotificationReadFailed 暂无对应 arb key
     // （arb 冻结不可加），经 message() 的 detail / errorUnknown 兜底展示。

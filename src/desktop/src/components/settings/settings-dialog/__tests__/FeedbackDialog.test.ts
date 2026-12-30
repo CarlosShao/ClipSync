@@ -32,9 +32,11 @@ vi.hoisted(() => {
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   showToast: vi.fn(),
+  openUrl: vi.fn(),
 }))
 
 vi.mock('@/api/client', () => ({ api: mocks.api }))
+vi.mock('@/lib/tauri', () => ({ openUrl: mocks.openUrl }))
 vi.mock('@/composables/useSonner', () => ({
   useSonner: () => ({ show: mocks.showToast, loading: vi.fn(), dismiss: vi.fn(), rateLimited: vi.fn() }),
 }))
@@ -111,6 +113,7 @@ function buttonByLabel(label: string): HTMLButtonElement {
 beforeEach(() => {
   mocks.api.mockReset()
   mocks.showToast.mockReset()
+  mocks.openUrl.mockReset()
   mocks.api.mockResolvedValue(OK_RESPONSE)
 })
 
@@ -253,6 +256,47 @@ describe('FeedbackDialog — 应用内反馈工单', () => {
 
     expect(mocks.api).toHaveBeenCalledTimes(1)
     expect(mocks.api.mock.calls[0][2].category).toBe('bug')
+
+    m.unmount()
+  })
+
+  it('⑥ 服务端返回 githubIssueUrl 时留在弹窗展示已同步文案与可点击链接', async () => {
+    const issueUrl = 'https://github.com/CarlosShao/ClipSync/issues/123'
+    mocks.api.mockResolvedValueOnce({
+      ...OK_RESPONSE,
+      data: {
+        ...OK_RESPONSE.data,
+        githubSynced: true,
+        githubIssueNumber: 123,
+        githubIssueUrl: issueUrl,
+      },
+    })
+    mocks.openUrl.mockResolvedValue(undefined)
+
+    const m = mountDialog()
+    await flush()
+    await setValue(titleInput(), '同步问题')
+    await setValue(contentInput(), '反馈内容已同步到 Issue')
+    buttonByLabel(t('fb_submit')).click()
+    await flush()
+
+    expect(mocks.showToast).toHaveBeenCalledWith(t('fb_sent'), 'success')
+    // 有 Issue 链接时不自动关闭，留给用户查看/打开
+    expect(m.closeCount()).toBe(0)
+    expect(document.body.textContent).toContain(t('fb_github_synced'))
+    const link = document.querySelector('.fb-issue-link') as HTMLAnchorElement | null
+    expect(link).toBeTruthy()
+    expect(link!.href).toBe(issueUrl)
+    expect(link!.textContent).toContain(issueUrl)
+
+    link!.click()
+    await flush()
+    expect(mocks.openUrl).toHaveBeenCalledWith(issueUrl)
+
+    buttonByLabel(t('close_btn')).click()
+    await flush()
+    expect(m.closeCount()).toBe(1)
+    expect(overlay()).toBeNull()
 
     m.unmount()
   })

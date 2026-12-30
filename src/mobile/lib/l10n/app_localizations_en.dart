@@ -1490,4 +1490,238 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mediaPermissionRequired =>
       'Media permission required to detect and sync screenshots. Please enable it in system settings.';
+
+  @override
+  String get sectionAbout => 'About & Feedback';
+
+  @override
+  String get feedbackEntryTitle => 'Feedback';
+
+  @override
+  String get feedbackEntryDesc => 'Share suggestions or report an issue';
+
+  @override
+  String get feedbackPageTitle => 'Feedback';
+
+  @override
+  String get feedbackCategoryLabel => 'Category';
+
+  @override
+  String get feedbackCategoryFeature => 'Feature';
+
+  @override
+  String get feedbackCategoryBug => 'Bug';
+
+  @override
+  String get feedbackCategoryPerformance => 'Performance';
+
+  @override
+  String get feedbackCategoryUi => 'UI / UX';
+
+  @override
+  String get feedbackCategoryOther => 'Other';
+
+  @override
+  String get feedbackTitleLabel => 'Title';
+
+  @override
+  String get feedbackTitleHint => 'Briefly describe your feedback';
+
+  @override
+  String get feedbackContentLabel => 'Details';
+
+  @override
+  String get feedbackContentHint =>
+      'Describe the issue or suggestion in detail';
+
+  @override
+  String get feedbackContactLabel => 'Contact (optional)';
+
+  @override
+  String get feedbackContactHint => 'Email or phone number so we can follow up';
+
+  @override
+  String get feedbackAttachmentsLabel => 'Images (optional)';
+
+  @override
+  String get feedbackAddImages => 'Add images';
+
+  @override
+  String get feedbackAttachmentHint =>
+      'Up to 5 images, max 8MB each and 20MB total';
+
+  @override
+  String get feedbackRemoveAttachment => 'Remove';
+
+  @override
+  String get feedbackSubmit => 'Submit';
+
+  @override
+  String get feedbackSubmitting => 'Submitting…';
+
+  @override
+  String get feedbackSuccessTitle => 'Feedback submitted';
+
+  @override
+  String get feedbackSuccessMessage =>
+      'Thanks for your feedback. We will review it as soon as possible.';
+
+  @override
+  String get feedbackGithubSynced => 'Synced to a GitHub Issue';
+
+  @override
+  String get feedbackTitleRequired => 'Please enter a title';
+
+  @override
+  String get feedbackContentRequired => 'Please enter details';
+
+  @override
+  String get feedbackTitleTooLong => 'Title must be at most 200 characters';
+
+  @override
+  String get feedbackContentTooLong =>
+      'Details must be at most 5000 characters';
+
+  @override
+  String get feedbackContactTooLong => 'Contact must be at most 200 characters';
+
+  @override
+  String get feedbackMaxAttachments => 'You can attach up to 5 images';
+
+  @override
+  String get feedbackAttachmentTooLarge => 'Each image must be 8MB or smaller';
+
+  @override
+  String get feedbackAttachmentsTotalTooLarge =>
+      'Total attachment size must be 20MB or smaller';
+
+  @override
+  String get feedbackAttachmentUnsupported =>
+      'Only PNG, JPEG and WebP images are supported';
+
+  @override
+  String get feedbackPickImageFailed =>
+      'Failed to pick images, please try again';
+
+  @override
+  String get feedbackSubmitFailed => 'Failed to submit feedback';
+
+  @override
+  String get checkUpdate => 'Check for updates';
+
+  @override
+  String get checkUpdateDesc => 'See if a new version is available';
+
+  @override
+  String currentVersionLabel(String version) {
+    return 'Current version: $version';
+  }
+
+  @override
+  String get versionUnknown => 'Unknown';
+
+  @override
+  String get autoCheckUpdate => 'Auto-check for updates';
+
+  @override
+  String get autoCheckUpdateDesc =>
+      'Check for a new version on startup (at most once every 24 hours)';
+
+  @override
+  String get updateUpToDate => 'You are on the latest version';
+
+  @override
+  String get updateCheckFailed => 'Failed to check for updates';
+
+  @override
+  String get updateAvailableTitle => 'Update available';
+
+  @override
+  String updateVersionLabel(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get updateNotesLabel => 'What\'s new';
+
+  @override
+  String get updateSizeLabel => 'Package size';
+
+  @override
+  String get updatePubDateLabel => 'Release date';
+
+  @override
+  String get updateForceNotice =>
+      'This is a required update. Please install it to continue.';
+
+  @override
+  String get updateNow => 'Update now';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
+  String get updateInstallPermissionTitle => 'Install permission required';
+
+  @override
+  String get updateInstallPermissionMessage =>
+      'Allow ClipSync to install apps in system settings, then come back and tap \"Update now\" again.';
+
+  @override
+  String get updateDownloadingTitle => 'Downloading update';
+
+  @override
+  String updateDownloadingPercent(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get updateDownloadPreparing => 'Preparing download…';
+
+  @override
+  String get updateDownloadLaunched =>
+      'System installer opened. Follow the prompts to finish installing.';
+
+  @override
+  String get updateDownloadFailed => 'Failed to download update';
+
+  @override
+  String get updateNativeUnavailable =>
+      'In-app updates are not supported on this device';
+
+  @override
+  String get updateErrorSignatureMismatch =>
+      'Package signature does not match the current app';
+
+  @override
+  String get updateErrorChecksumMismatch =>
+      'Package verification failed, please retry';
+
+  @override
+  String get updateErrorSizeMismatch =>
+      'Package size verification failed, please retry';
+
+  @override
+  String get updateErrorInsufficientSpace =>
+      'Insufficient storage space, please free up space and retry';
+
+  @override
+  String get updateErrorHttpsRequired =>
+      'Only HTTPS download URLs are supported';
+
+  @override
+  String get updateErrorPermission => 'Install permission not granted';
+
+  @override
+  String get updateErrorDownload =>
+      'Download failed. Check your connection and retry.';
+
+  @override
+  String get updateErrorTimeout => 'Download timed out, please retry';
+
+  @override
+  String get updateErrorInstall => 'Unable to open the system installer';
+
+  @override
+  String get updateErrorUnknown => 'Update failed, please try again later';
 }

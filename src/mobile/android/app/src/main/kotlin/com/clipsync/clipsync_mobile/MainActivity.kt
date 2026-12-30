@@ -27,6 +27,8 @@ import io.flutter.plugin.common.MethodChannel
  *
  * 原生 → Dart：
  * - onClipboardCaptured               前台服务采集到的系统剪贴板文本（SyncForegroundService 推送）
+ *
+ * T7：应用内自动更新通道 clipsync/updater 由 UpdaterChannel 承载（见 UpdaterChannel.kt）。
  */
 class MainActivity : FlutterFragmentActivity() {
 
@@ -41,6 +43,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** 进行中的媒体读取权限申请结果回调（截图同步用） */
     private var pendingMediaReadResult: MethodChannel.Result? = null
+
+    /** T7：应用内自动更新通道（clipsync/updater） */
+    private var updaterChannel: UpdaterChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -109,6 +114,14 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // T7：移动端应用内自动更新通道（clipsync/updater）
+        val updater = UpdaterChannel(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UpdaterChannel.CHANNEL_NAME)
+        )
+        updater.register()
+        updaterChannel = updater
     }
 
     // -------------------------------------------------------------------------
@@ -206,6 +219,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         // 引擎随 Activity 销毁时摘除通道引用，避免服务向已销毁引擎推送
         SyncForegroundService.dartChannel = null
+        updaterChannel?.dispose()
+        updaterChannel = null
         super.onDestroy()
     }
 

@@ -126,6 +126,8 @@ export function useTableQuery<T, F extends object>(
     setFilters,
     isFetching: query.isFetching,
     isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
     data: query.data,
     refetch: query.refetch,
   };

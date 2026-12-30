@@ -1,31 +1,18 @@
-# ClipSync 生产部署流水线
-# 触发方式: 推送 v* 标签时自动部署到生产环境
+# ClipSync 生产发布流水线
+# 触发方式: 推送 v* 标签时自动执行（前置校验 → 构建镜像 → 创建 GitHub Release）
 #
-# 使用前需要配置的 GitHub Secrets:
-#   - KUBE_CONFIG_BASE64: Kubeconfig (base64 编码)
-#   - K8S_DB_USER / K8S_DB_PASSWORD / K8S_REDIS_PASSWORD / K8S_JWT_SECRET
-#     K8S_ENCRYPTION_KEY / K8S_CSRF_SECRET  （只写变量名，值不进仓库）
-#     或使用 K8s Service Account + Workload Identity
+# 说明（2026-12-30 审计 T4）：
+#   原 Kubernetes 清单目录已删除，本文件不再包含任何 Kubernetes 部署/回滚 job；
+#   生产服务实际通过 ci.yml 的 Deploy to Server（SSH 单机 docker compose）发布。
+#   这里保留 tag 触发的校验、镜像构建与 GitHub Release 创建：桌面端/移动端的
+#   自动更新源依赖 GitHub Releases 资产（见服务端 /api/app/updates 接口）。
 #
-# ⚠️⚠️ 现状事实（P0-C C2 复核，2026-09-23）：**这个 workflow 从来没有成功加载过一次。**
-#   gh run list --workflow 303882987 → 198 条记录，198 条 conclusion=failure、jobs=[]，
-#   且 name 字段退化成了文件路径 ".github/workflows/deploy.yml"（GitHub 加载失败时的签名），
-#   触发事件全是分支 push（而本文件只声明 tag 触发）。时间跨度 2026-06-29 → 2026-09-21。
-#   ⇒ 也就是说：目前真实的生产变更通道**不是**这里，而是 ci.yml 的 Deploy to Server（SSH 单机）。
-#   最可能的加载失败原因是 `release` job 的 `if: ... !env.IS_PRERELEASE`
-#   （job 级 if 拿不到 env 上下文）—— 这一条本轮已改掉，但**未经验证**，
-#   因为验证它需要真跑一次，而本轮明确禁止触发任何 workflow 运行。
-#
-# P0-C C2 的改动（详见 docs/audit/v1-full-audit-2026-09-22/_evidence/p0c-c2.md）：
-#   1) 新增 verify job：lint + 服务端测试（真 Postgres/Redis service container），
-#      build-and-push 与 deploy-k8s 都必须 needs 它 ⇒ tag 不再能绕过测试直接上生产。
+# 历史备注（P0-C C2，2026-09-23）：
+#   1) verify job：lint + 服务端测试（真 Postgres/Redis service container），
+#      build-and-push 必须 needs 它 ⇒ tag 不再能绕过测试直接产出镜像与 Release。
 #   2) Trivy 扫描去掉 continue-on-error，改成真门禁（CRITICAL/HIGH 未修复即失败），
 #      并修掉"扫一个从未 push 过的 tag"这个让门禁形同虚设的引用错误。
-#   3) `kubectl rollout status statefulset/clipsync-postgres` → 该资源其实是 Deployment
-#      （k8s/base/postgres.yaml），原命令恒失败还被 || true 吞掉。
-#   4) 部署后健康检查的路径 /health → /api/health（服务端只有 /api/health、/api/ready，
-#      见 src/server/src/index.js:276/284）。原来那条 curl 恒 404。
-#   5) ghcr 镜像名必须小写，而 github.repository 是 CarlosShao/ClipSync ⇒ 原拼接法 push 必失败；
+#   3) ghcr 镜像名必须小写，而 github.repository 是 CarlosShao/ClipSync ⇒ 原拼接法 push 必失败；
 #      改为在 build job 里算出全小写 image ref 并用 job output 串起来（单一真相源）。
 
 name: Deploy - Production
@@ -41,8 +28,6 @@ env:
   # ⚠️ 这里**不再**拼 IMAGE_NAME：ghcr 要求镜像路径全小写，而 github.repository 带大写
   #    （CarlosShao/ClipSync），拼出来的 ref 会被 registry 直接拒。真实的镜像名由
   #    build-and-push job 的 `image_ref` output 提供（用 tr 小写化），下游一律 needs.*.outputs 取。
-  # 部署环境判断（step 级可用；job 级 if 拿不到 env 上下文 ⇒ 别在 jobs.<id>.if 里引用它）
-  IS_PRERELEASE: ${{ contains(github.ref, '-') }}
 
 concurrency:
   group: deploy-production
@@ -308,216 +293,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-  # ==================== 部署到 Kubernetes ====================
-  deploy-k8s:
-    name: "Deploy to K8s (${{ needs.build-and-push.outputs.image_tag }})"
-    runs-on: ubuntu-latest
-    # 最坏路径：rollout 300+300+120s + 健康重试 10×15s + readiness ≈ 15 分钟 ⇒ 25 分钟留一倍余量
-    timeout-minutes: 25
-    # P0-C C2：verify 现在是 build 的前置，这里再显式 needs 一次，
-    # 免得将来有人把 build-and-push 的 needs 改掉就又绕过了测试门禁。
-    needs: [verify, build-and-push]
-    environment:
-      name: production
-      # 域名与 src/shared/domains.js 保持一致
-      url: https://api.clipchain.top
-    if: success()
-
-    steps:
-      - uses: actions/checkout@v4
-
-      # 空的 K8S_* 会让下面 `--from-literal=JWT_SECRET=""` 静默地把生产密钥刷成空串。
-      # 这里只判断"有没有值"，永远不打印值。
-      - name: Refuse to roll out with missing secrets
-        env:
-          S_DB_USER: ${{ secrets.K8S_DB_USER }}
-          S_DB_PASSWORD: ${{ secrets.K8S_DB_PASSWORD }}
-          S_REDIS_PASSWORD: ${{ secrets.K8S_REDIS_PASSWORD }}
-          S_JWT_SECRET: ${{ secrets.K8S_JWT_SECRET }}
-          S_ENCRYPTION_KEY: ${{ secrets.K8S_ENCRYPTION_KEY }}
-          S_CSRF_SECRET: ${{ secrets.K8S_CSRF_SECRET }}
-          S_KUBECONFIG: ${{ secrets.KUBE_CONFIG_BASE64 }}
-        run: |
-          missing=""
-          for pair in "KUBE_CONFIG_BASE64=$S_KUBECONFIG" "K8S_DB_USER=$S_DB_USER" \
-                      "K8S_DB_PASSWORD=$S_DB_PASSWORD" "K8S_REDIS_PASSWORD=$S_REDIS_PASSWORD" \
-                      "K8S_JWT_SECRET=$S_JWT_SECRET" "K8S_ENCRYPTION_KEY=$S_ENCRYPTION_KEY" \
-                      "K8S_CSRF_SECRET=$S_CSRF_SECRET"; do
-            name="${pair%%=*}"; value="${pair#*=}"
-            if [ -z "$value" ]; then missing="$missing $name"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::以下 secret 未配置或为空，拒绝部署（否则会把它刷成空串）:$missing"
-            exit 1
-          fi
-          echo "✅ 部署所需 secret 均已配置（只校验存在性，未打印任何值）"
-
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v3
-        with:
-          version: 'v1.30.0'
-
-      - name: Configure Kubeconfig
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG_BASE64 }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
-
-      - name: Verify cluster connectivity
-        run: |
-          kubectl get nodes
-          kubectl get ns clipsync || kubectl create ns clipsync
-
-      # === 注入生产环境密钥（首次部署或更新） ===
-      - name: Create/Update secrets
-        run: |
-          kubectl create secret generic clipsync-secrets \
-            --from-literal=DB_USER="${{ secrets.K8S_DB_USER }}" \
-            --from-literal=DB_PASSWORD="${{ secrets.K8S_DB_PASSWORD }}" \
-            --from-literal=REDIS_PASSWORD="${{ secrets.K8S_REDIS_PASSWORD }}" \
-            --from-literal=JWT_SECRET="${{ secrets.K8S_JWT_SECRET }}" \
-            --from-literal=ENCRYPTION_KEY="${{ secrets.K8S_ENCRYPTION_KEY }}" \
-            --from-literal=CSRF_SECRET="${{ secrets.K8S_CSRF_SECRET }}" \
-            --namespace=clipsync \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      # === 使用 Kustomize 部署 ===
-      - name: Deploy with Kustomize (Production)
-        run: |
-          cd k8s/overlays/production
-          kustomize edit set image clipsync/server=${{ needs.build-and-push.outputs.image_ref }}:${{ needs.build-and-push.outputs.image_tag }}
-          kustomize build . | kubectl apply -f -
-          echo "✅ Kustomize 部署完成"
-
-      - name: Wait for rollout to complete
-        run: |
-          echo "⏳ 等待 API 滚动更新..."
-          kubectl rollout status deployment/clipsync-api -n clipsync --timeout=300s
-
-          echo "⏳ 等待 PostgreSQL 就绪..."
-          # 改动前这里是 `statefulset/clipsync-postgres ... || true`，两处错：
-          #   1) 资源类型错 —— k8s/base/postgres.yaml 里 clipsync-postgres 是 kind: Deployment；
-          #   2) `|| true` 把一个恒失败的断言伪装成"等过了数据库"。
-          # 现在写对类型并去掉中和：数据库没起来就是部署失败，不要往下走健康检查。
-          kubectl rollout status deployment/clipsync-postgres -n clipsync --timeout=300s
-
-          echo "⏳ 等待 Redis 就绪..."
-          kubectl rollout status deployment/clipsync-redis -n clipsync --timeout=120s
-
-      # === 部署后健康检查 ===
-      - name: Post-deploy health check
-        run: |
-          echo "🔍 执行部署后健康检查..."
-
-          MAX_RETRIES=10
-          RETRY_INTERVAL=15
-
-          # ⚠️ 路径订正：服务端只有 /api/health 与 /api/ready（src/server/src/index.js:276/284）。
-          #    原来 curl 的是 /health 与 /health/ready ⇒ 恒 404 ⇒ 这一步其实只是在证明"路径写错了"。
-          for i in $(seq 1 $MAX_RETRIES); do
-            HTTP_CODE=$(kubectl exec deployment/clipsync-api -n clipsync -- \
-              curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health 2>/dev/null || echo "000")
-
-            if [ "$HTTP_CODE" = "200" ]; then
-              echo "✅ Liveness /api/health 通过 (尝试 $i/$MAX_RETRIES)"
-              break
-            fi
-
-            echo "⏳ 健康检查中... (尝试 $i/$MAX_RETRIES, HTTP $HTTP_CODE)"
-            sleep $RETRY_INTERVAL
-          done
-
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "::error::健康检查失败：/api/health 在 $((MAX_RETRIES * RETRY_INTERVAL))s 内没有返回 200（最后一次 HTTP $HTTP_CODE）"
-            # 这里的 || true 在**已判定失败**的分支里（下一行就 exit 1）：取证日志拉不到时不要把真实错误码盖掉。
-            kubectl logs deployment/clipsync-api -n clipsync --tail=50 || true
-            exit 1
-          fi
-
-          # Readiness 单独判定：它检查 DB/Redis 真连接，503 就必须拦下来（不能只打印一行字）。
-          READY_CODE=$(kubectl exec deployment/clipsync-api -n clipsync -- \
-            curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/ready 2>/dev/null || echo "000")
-          echo "📊 Readiness /api/ready: HTTP $READY_CODE"
-          if [ "$READY_CODE" != "200" ]; then
-            echo "::error::readiness 未通过（HTTP $READY_CODE）：进程活着但依赖不可用，部署判定为失败"
-            exit 1
-          fi
-
-      # === 记录部署信息 ===
-      - name: Record deployment info
-        run: |
-          echo "📋 部署信息:"
-          echo "  版本: ${{ needs.build-and-push.outputs.image_tag }}"
-          echo "  镜像: ${{ needs.build-and-push.outputs.image_ref }}:${{ needs.build-and-push.outputs.image_tag }}"
-          echo "  Digest: ${{ needs.build-and-push.outputs.digest }}"
-          echo ""
-          kubectl get pods -n clipsync -l app.kubernetes.io/component=api -o wide
-          echo ""
-          kubectl get all -n clipsync
-
-  # ==================== 回滚机制 ====================
-  rollback-if-failed:
-    name: "Rollback on Failure"
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: [build-and-push, deploy-k8s]
-    if: failure() && needs.deploy-k8s.result == 'failure'
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v3
-        with:
-          version: 'v1.30.0'
-
-      - name: Configure Kubeconfig
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG_BASE64 }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
-
-      - name: Automatic Rollback
-        run: |
-          echo "⚠️ 部署失败，执行自动回滚..."
-          
-          # 回滚 API
-          echo "→ 回滚 clipsync-api..."
-          kubectl rollout undo deployment/clipsync-api -n clipsync
-          kubectl rollout status deployment/clipsync-api -n clipsync --timeout=180s
-          
-          # 验证回滚成功（路径同前：服务端是 /api/health，不是 /health）
-          sleep 10
-          ROLLBACK_STATUS=$(kubectl exec deployment/clipsync-api -n clipsync -- \
-            curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health 2>/dev/null || echo "000")
-          
-          if [ "$ROLLBACK_STATUS" = "200" ]; then
-            echo "✅ 回滚成功! 服务已恢复到上一个稳定版本"
-            
-            # 获取回滚到的版本
-            REVISION=$(kubectl rollout history deployment/clipsync-api -n clipsync | tail -1)
-            echo "当前版本: $REVISION"
-          else
-            echo "❌ 回滚失败! 需要手动介入"
-            exit 1
-          fi
-
-      - name: Notify on rollback
-        if: always()
-        run: |
-          echo "::warning::ClipSync 生产部署失败并已自动回滚，请立即检查！"
-          echo "版本: ${{ needs.build-and-push.outputs.image_tag }}"
-          echo "时间: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-
   # ==================== 创建 GitHub Release ====================
   release:
     name: "Create Release"
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [verify, build-and-push, deploy-k8s]
-    # ⚠️ 改动前只 `needs: deploy-k8s`，却在名字里取 `needs.build-and-push.outputs.image_tag` ——
-    #    needs 上下文只包含**直接**依赖，跨级取值得到空串（不报错）。build-and-push 本来就在链上，
-    #    显式列出来既不改语义又能拿到版本号。
+    # needs 上下文只包含**直接**依赖，这里显式列出 verify 与 build-and-push，
+    # 既能拿到版本号/镜像信息，也保证测试门禁未通过时不会创建 Release。
+    needs: [verify, build-and-push]
     # ⚠️ 改动前是 `if: success() && !env.IS_PRERELEASE` —— job 级 if **取不到 env 上下文**，
     #    这正是本 workflow 文件加载失败（198 次红、0 个 job）的最可能原因。
     #    现在直接用 github 上下文判断预发布，不再依赖 env。
@@ -554,19 +337,12 @@ jobs:
             - **Registry**: `${{ env.REGISTRY }}`
             - **Image**: `${{ needs.build-and-push.outputs.image_ref }}:${{ needs.build-and-push.outputs.image_tag }}`
             - **Digest**: `${{ needs.build-and-push.outputs.digest }}`
-            - **镜像扫描**: Trivy CRITICAL/HIGH 门禁已在 build-and-push 内执行（未修复项存在即不会部署到这里）
+            - **镜像扫描**: Trivy CRITICAL/HIGH 门禁已在 build-and-push 内执行（未修复项存在即不会发布到这里）
 
-            ### 部署命令
-            ```bash
-            # K8s 部署（与上面 job 用的是同一个全小写 image ref）
-            cd k8s/overlays/production
-            kustomize edit set image clipsync/server=${{ needs.build-and-push.outputs.image_ref }}:${{ needs.build-and-push.outputs.image_tag }}
-            kustomize build . | kubectl apply -f -
-
-            # 或者用 tag 触发本流水线（注意：tag 之前必须让 ci.yml 的 lint/test 变绿）
-            git tag v<下一版本>
-            git push origin v<下一版本>
-            ```
+            ### 更新源与发布说明
+            - 桌面端 / 移动端的自动更新源依赖本 Release 的 GitHub Releases 资产（APK、安装包等）。
+            - 生产服务部署仍通过 ci.yml 的「Deploy to Server」手动触发（单机 docker compose）。
+            - 本 Release 由推送 `v*` 标签自动触发创建。
 
             ---
             🤖 由 GitHub Actions 自动发布
@@ -574,39 +350,39 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: false
 
-  # ==================== 部署通知 ====================
+  # ==================== 发布通知 ====================
   notify:
-    name: "Deployment Notification"
+    name: "Release Notification"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # 需要显式列 build-and-push：它的 image_tag 在本 job 的正文里被引用，
-    # 而 needs 上下文只暴露**直接**依赖（原来只列了 deploy-k8s/release/rollback ⇒ 取到空串）。
-    needs: [build-and-push, deploy-k8s, release, rollback-if-failed]
+    # 而 needs 上下文只暴露**直接**依赖。
+    needs: [build-and-push, release]
     if: always()
 
     steps:
-      - name: Determine deployment status
+      - name: Determine release status
         id: status
         run: |
-          if [ "${{ needs.deploy-k8s.result }}" = "success" ]; then
+          if [ "${{ needs.release.result }}" = "success" ]; then
             echo "status=success" >> "$GITHUB_OUTPUT"
             echo "emoji=✅" >> "$GITHUB_OUTPUT"
-            echo "message=部署成功!" >> "$GITHUB_OUTPUT"
-          elif [ "${{ needs.rollback-if-failed.result }}" = "success" ]; then
-            echo "status=rolled_back" >> "$GITHUB_OUTPUT"
-            echo "emoji=↩️" >> "$GITHUB_OUTPUT"
-            echo "message=部署失败已回滚" >> "$GITHUB_OUTPUT"
+            echo "message=Release 创建成功!" >> "$GITHUB_OUTPUT"
+          elif [ "${{ needs.release.result }}" = "skipped" ]; then
+            echo "status=skipped" >> "$GITHUB_OUTPUT"
+            echo "emoji=⏭️" >> "$GITHUB_OUTPUT"
+            echo "message=已跳过 Release 创建（预发布版本或前置 job 未通过）" >> "$GITHUB_OUTPUT"
           else
             echo "status=failed" >> "$GITHUB_OUTPUT"
             echo "emoji=❌" >> "$GITHUB_OUTPUT"
-            echo "message=部署失败!" >> "$GITHUB_OUTPUT"
+            echo "message=Release 创建失败!" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Send notification summary
         run: |
           cat << EOF
           ==========================================
-           ${{ steps.status.outputs.emoji }} ClipSync 部署状态
+           ${{ steps.status.outputs.emoji }} ClipSync 发布状态
           ==========================================
           版本: ${{ needs.build-and-push.outputs.image_tag }}
           状态: ${{ steps.status.outputs.message }}

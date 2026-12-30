@@ -74,28 +74,17 @@ scrape_configs:
       - target_label: __address__
         replacement: 'blackbox-exporter:9115'
 
-  # PostgreSQL 连接探测（端口对齐 docker-compose.dev.yml 宿主机映射 5433→5432）
-  - job_name: 'clipsync-db'
+  # 后端依赖就绪探测（2026-12-30 审计 T4）：
+  # 原 clipsync-db / clipsync-redis 指向 dev 端口 5433/6380，生产环境不适用，已移除。
+  # 改为黑盒 HTTP 探测 /api/ready：该端点在 DB/Redis/文件系统任一异常时返回 503，
+  # http_2xx 模块下 503 即判定失败（probe_success=0），覆盖全部后端依赖。
+  - job_name: 'clipsync-ready'
     metrics_path: /probe
     params:
-      module: [tcp_connect]
+      module: [http_2xx]
     static_configs:
-      - targets: ['host.docker.internal:5433']
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: 'blackbox-exporter:9115'
-
-  # Redis 连接探测（端口对齐 docker-compose.dev.yml 宿主机映射 6380→6379）
-  - job_name: 'clipsync-redis'
-    metrics_path: /probe
-    params:
-      module: [tcp_connect]
-    static_configs:
-      - targets: ['host.docker.internal:6380']
+      - targets:
+          - 'http://host.docker.internal:3000/api/ready'
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

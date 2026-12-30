@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../providers/feature_flags_provider.dart';
 import '../screens/announcements/announcements_screen.dart';
 import '../screens/clipboard/clipboard_screen.dart';
+import '../screens/feedback_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/lock_screen.dart';
 import '../screens/login_screen.dart';
@@ -64,6 +65,9 @@ class AppRoutes {
 
   /// 个人资料页（设置页「账号」入口；头像/昵称编辑）
   static const profile = '/profile';
+
+  /// T5：意见反馈页（设置页「意见反馈」入口）
+  static const feedback = '/feedback';
 
   /// T4.6：生物识别锁定页（由 [BiometricLockGate] 门控：布防时唯一可达页面）
   static const lock = '/lock';
@@ -317,6 +321,14 @@ GoRouter createAppRouter({
         pageBuilder: (context, state) => buildObsidianTransitionPage(
           key: state.pageKey,
           child: const ProfileScreen(),
+        ),
+      ),
+      // T5：意见反馈（设置页 context.push 打开；表单 + 图片附件 + GitHub Issue 链接）
+      GoRoute(
+        path: AppRoutes.feedback,
+        pageBuilder: (context, state) => buildObsidianTransitionPage(
+          key: state.pageKey,
+          child: const FeedbackScreen(),
         ),
       ),
       // 主页 4 tab shell：IndexedStack 保活分支，HomeScreen 提供骨架外观

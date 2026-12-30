@@ -24,6 +24,7 @@ import { pool } from '../../db/pool.js';
 import { logger } from '../../utils/logger.js';
 import { logAuditEvent } from '../../utils/audit.js';
 import { requirePerm } from '../../middleware/adminAuth.js';
+import { invalidatePlanCache } from '../../middleware/subscriptionCheck.js';
 
 const router = Router();
 
@@ -201,6 +202,9 @@ router.patch('/:id', requirePerm('admin.plans.manage'), async (req, res) => {
       params
     );
     const updated = updatedRows[0];
+
+    // 套餐目录已变更：立即失效 subscriptionCheck 的进程内套餐缓存，避免 60s 内仍按旧配额判定
+    invalidatePlanCache();
 
     await logAuditEvent({
       userId: req.user?.userId,

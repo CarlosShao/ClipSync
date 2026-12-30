@@ -16,6 +16,7 @@ import { useI18n } from '@/composables/useI18n'
 import { useSonner } from '@/composables/useSonner'
 import { useConfigStore } from '@/stores/configStore'
 import { useReducedMotion } from '@/components/fx/useReducedMotion'
+import * as tauri from '@/lib/tauri'
 import Button from '@/components/ui/button/Button.vue'
 import Input from '@/components/ui/input/Input.vue'
 import Label from '@/components/ui/label/Label.vue'
@@ -45,6 +46,8 @@ const panelRef = ref<HTMLElement | null>(null)
 const sending = ref(false)
 /** 客户端版本：Tauri 运行时取 tauri.conf.json 的 version；取不到留空串，不编造 */
 const appVersion = ref('')
+/** 成功且服务端已同步 GitHub Issue 时的链接；有值则留在弹窗内展示成功态 */
+const submittedIssueUrl = ref('')
 
 const form = reactive({
   title: '',
@@ -121,9 +124,11 @@ watch(
   () => props.open,
   async (isOpen) => {
     if (!isOpen) {
+      submittedIssueUrl.value = ''
       detachKeydown()
       return
     }
+    submittedIssueUrl.value = ''
     // 默认带出当前登录用户邮箱（contact 可选，服务端只校验长度）
     form.contact = configStore.user?.email || ''
     if (!appVersion.value) {
@@ -187,13 +192,28 @@ async function onSubmit() {
       toast.show(res.error || t('fb_submit_fail'), 'error')
       return
     }
+    const issueUrl = typeof res.data?.githubIssueUrl === 'string' ? res.data.githubIssueUrl.trim() : ''
     toast.show(t('fb_sent'), 'success')
     resetForm()
+    if (issueUrl) {
+      // 已同步到 GitHub Issue：留在弹窗内展示链接，由用户手动关闭
+      submittedIssueUrl.value = issueUrl
+      return
+    }
     emit('close')
   } catch {
     toast.show(t('fb_submit_fail'), 'error')
   } finally {
     sending.value = false
+  }
+}
+
+async function openIssueLink() {
+  if (!submittedIssueUrl.value) return
+  try {
+    await tauri.openUrl(submittedIssueUrl.value)
+  } catch {
+    toast.show(t('fb_open_link_fail'), 'error')
   }
 }
 </script>
@@ -224,73 +244,88 @@ async function onSubmit() {
         </div>
 
         <div class="fb-body">
-          <div class="fb-field">
-            <Label for="fb-title-input" class="fb-label">{{ t('fb_field_title') }}</Label>
-            <Input
-              id="fb-title-input"
-              v-model="form.title"
-              class="fb-input"
-              :maxlength="FEEDBACK_TITLE_MAX"
-              :disabled="sending"
-              :placeholder="t('fb_field_title_ph')"
-            />
+          <!-- 成功且已同步 GitHub Issue：展示「已同步」与可点击链接 -->
+          <div v-if="submittedIssueUrl" class="fb-success">
+            <p class="fb-success-title">{{ t('fb_sent') }}</p>
+            <p class="fb-success-synced">{{ t('fb_github_synced') }}</p>
+            <a class="fb-issue-link" :href="submittedIssueUrl" rel="noopener" @click.prevent="openIssueLink">
+              {{ submittedIssueUrl }}
+            </a>
           </div>
-
-          <div class="fb-field">
-            <Label class="fb-label">{{ t('fb_category') }}</Label>
-            <CustomSelect
-              class="fb-select"
-              :model-value="form.category"
-              @update:model-value="(v: string) => (form.category = v as FeedbackCategory)"
-            >
-              {{ categoryLabel(form.category) }}
-              <template #options>
-                <CustomSelectOption
-                  v-for="c in FEEDBACK_CATEGORIES"
-                  :key="c"
-                  :value="c"
-                  :selected="form.category === c"
-                  @select="(v: string) => (form.category = v as FeedbackCategory)"
-                  >{{ categoryLabel(c) }}</CustomSelectOption
-                >
-              </template>
-            </CustomSelect>
-          </div>
-
-          <div class="fb-field">
-            <div class="fb-field-head">
-              <Label for="fb-content-input" class="fb-label">{{ t('fb_desc') }}</Label>
-              <span class="fb-count">{{ t('fb_chars_left', { n: remaining }) }}</span>
+          <template v-else>
+            <div class="fb-field">
+              <Label for="fb-title-input" class="fb-label">{{ t('fb_field_title') }}</Label>
+              <Input
+                id="fb-title-input"
+                v-model="form.title"
+                class="fb-input"
+                :maxlength="FEEDBACK_TITLE_MAX"
+                :disabled="sending"
+                :placeholder="t('fb_field_title_ph')"
+              />
             </div>
-            <Textarea
-              id="fb-content-input"
-              v-model="form.content"
-              class="fb-textarea"
-              rows="5"
-              :maxlength="FEEDBACK_CONTENT_MAX"
-              :disabled="sending"
-              :placeholder="t('fb_desc_ph')"
-            />
-          </div>
 
-          <div class="fb-field">
-            <Label for="fb-contact-input" class="fb-label">
-              {{ t('fb_contact') }} <span class="fb-optional">({{ t('fb_optional') }})</span>
-            </Label>
-            <Input
-              id="fb-contact-input"
-              v-model="form.contact"
-              class="fb-input"
-              :maxlength="FEEDBACK_CONTACT_MAX"
-              :disabled="sending"
-              :placeholder="t('fb_contact_ph')"
-            />
-          </div>
+            <div class="fb-field">
+              <Label class="fb-label">{{ t('fb_category') }}</Label>
+              <CustomSelect
+                class="fb-select"
+                :model-value="form.category"
+                @update:model-value="(v: string) => (form.category = v as FeedbackCategory)"
+              >
+                {{ categoryLabel(form.category) }}
+                <template #options>
+                  <CustomSelectOption
+                    v-for="c in FEEDBACK_CATEGORIES"
+                    :key="c"
+                    :value="c"
+                    :selected="form.category === c"
+                    @select="(v: string) => (form.category = v as FeedbackCategory)"
+                    >{{ categoryLabel(c) }}</CustomSelectOption
+                  >
+                </template>
+              </CustomSelect>
+            </div>
+
+            <div class="fb-field">
+              <div class="fb-field-head">
+                <Label for="fb-content-input" class="fb-label">{{ t('fb_desc') }}</Label>
+                <span class="fb-count">{{ t('fb_chars_left', { n: remaining }) }}</span>
+              </div>
+              <Textarea
+                id="fb-content-input"
+                v-model="form.content"
+                class="fb-textarea"
+                rows="5"
+                :maxlength="FEEDBACK_CONTENT_MAX"
+                :disabled="sending"
+                :placeholder="t('fb_desc_ph')"
+              />
+            </div>
+
+            <div class="fb-field">
+              <Label for="fb-contact-input" class="fb-label">
+                {{ t('fb_contact') }} <span class="fb-optional">({{ t('fb_optional') }})</span>
+              </Label>
+              <Input
+                id="fb-contact-input"
+                v-model="form.contact"
+                class="fb-input"
+                :maxlength="FEEDBACK_CONTACT_MAX"
+                :disabled="sending"
+                :placeholder="t('fb_contact_ph')"
+              />
+            </div>
+          </template>
         </div>
 
         <div class="fb-footer">
-          <Button variant="outline" :disabled="sending" @click="onClose">{{ t('cancel') }}</Button>
-          <Button :disabled="sending" @click="onSubmit">{{ sending ? t('fb_submitting') : t('fb_submit') }}</Button>
+          <template v-if="submittedIssueUrl">
+            <Button @click="onClose">{{ t('close_btn') }}</Button>
+          </template>
+          <template v-else>
+            <Button variant="outline" :disabled="sending" @click="onClose">{{ t('cancel') }}</Button>
+            <Button :disabled="sending" @click="onSubmit">{{ sending ? t('fb_submitting') : t('fb_submit') }}</Button>
+          </template>
         </div>
       </div>
     </div>
@@ -436,6 +471,32 @@ async function onSubmit() {
 
 .fb-select {
   width: 100%;
+}
+
+/* 成功态：已同步到 GitHub Issue 时展示可点击链接 */
+.fb-success {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+.fb-success-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--success);
+}
+.fb-success-synced {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.fb-issue-link {
+  font-size: 13px;
+  color: var(--accent);
+  word-break: break-all;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .fb-footer {

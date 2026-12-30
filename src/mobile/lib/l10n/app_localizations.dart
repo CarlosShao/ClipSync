@@ -2773,6 +2773,426 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Media permission required to detect and sync screenshots. Please enable it in system settings.'**
   String get mediaPermissionRequired;
+
+  /// No description provided for @sectionAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About & Feedback'**
+  String get sectionAbout;
+
+  /// No description provided for @feedbackEntryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback'**
+  String get feedbackEntryTitle;
+
+  /// No description provided for @feedbackEntryDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Share suggestions or report an issue'**
+  String get feedbackEntryDesc;
+
+  /// No description provided for @feedbackPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback'**
+  String get feedbackPageTitle;
+
+  /// No description provided for @feedbackCategoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get feedbackCategoryLabel;
+
+  /// No description provided for @feedbackCategoryFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'Feature'**
+  String get feedbackCategoryFeature;
+
+  /// No description provided for @feedbackCategoryBug.
+  ///
+  /// In en, this message translates to:
+  /// **'Bug'**
+  String get feedbackCategoryBug;
+
+  /// No description provided for @feedbackCategoryPerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get feedbackCategoryPerformance;
+
+  /// No description provided for @feedbackCategoryUi.
+  ///
+  /// In en, this message translates to:
+  /// **'UI / UX'**
+  String get feedbackCategoryUi;
+
+  /// No description provided for @feedbackCategoryOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get feedbackCategoryOther;
+
+  /// No description provided for @feedbackTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get feedbackTitleLabel;
+
+  /// No description provided for @feedbackTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Briefly describe your feedback'**
+  String get feedbackTitleHint;
+
+  /// No description provided for @feedbackContentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get feedbackContentLabel;
+
+  /// No description provided for @feedbackContentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the issue or suggestion in detail'**
+  String get feedbackContentHint;
+
+  /// No description provided for @feedbackContactLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact (optional)'**
+  String get feedbackContactLabel;
+
+  /// No description provided for @feedbackContactHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Email or phone number so we can follow up'**
+  String get feedbackContactHint;
+
+  /// No description provided for @feedbackAttachmentsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Images (optional)'**
+  String get feedbackAttachmentsLabel;
+
+  /// No description provided for @feedbackAddImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Add images'**
+  String get feedbackAddImages;
+
+  /// No description provided for @feedbackAttachmentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 5 images, max 8MB each and 20MB total'**
+  String get feedbackAttachmentHint;
+
+  /// No description provided for @feedbackRemoveAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get feedbackRemoveAttachment;
+
+  /// No description provided for @feedbackSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get feedbackSubmit;
+
+  /// No description provided for @feedbackSubmitting.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitting…'**
+  String get feedbackSubmitting;
+
+  /// No description provided for @feedbackSuccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback submitted'**
+  String get feedbackSuccessTitle;
+
+  /// No description provided for @feedbackSuccessMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks for your feedback. We will review it as soon as possible.'**
+  String get feedbackSuccessMessage;
+
+  /// No description provided for @feedbackGithubSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced to a GitHub Issue'**
+  String get feedbackGithubSynced;
+
+  /// No description provided for @feedbackTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a title'**
+  String get feedbackTitleRequired;
+
+  /// No description provided for @feedbackContentRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter details'**
+  String get feedbackContentRequired;
+
+  /// No description provided for @feedbackTitleTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Title must be at most 200 characters'**
+  String get feedbackTitleTooLong;
+
+  /// No description provided for @feedbackContentTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Details must be at most 5000 characters'**
+  String get feedbackContentTooLong;
+
+  /// No description provided for @feedbackContactTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact must be at most 200 characters'**
+  String get feedbackContactTooLong;
+
+  /// No description provided for @feedbackMaxAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'You can attach up to 5 images'**
+  String get feedbackMaxAttachments;
+
+  /// No description provided for @feedbackAttachmentTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Each image must be 8MB or smaller'**
+  String get feedbackAttachmentTooLarge;
+
+  /// No description provided for @feedbackAttachmentsTotalTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Total attachment size must be 20MB or smaller'**
+  String get feedbackAttachmentsTotalTooLarge;
+
+  /// No description provided for @feedbackAttachmentUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Only PNG, JPEG and WebP images are supported'**
+  String get feedbackAttachmentUnsupported;
+
+  /// No description provided for @feedbackPickImageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to pick images, please try again'**
+  String get feedbackPickImageFailed;
+
+  /// No description provided for @feedbackSubmitFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to submit feedback'**
+  String get feedbackSubmitFailed;
+
+  /// No description provided for @checkUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get checkUpdate;
+
+  /// No description provided for @checkUpdateDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'See if a new version is available'**
+  String get checkUpdateDesc;
+
+  /// No description provided for @currentVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current version: {version}'**
+  String currentVersionLabel(String version);
+
+  /// No description provided for @versionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get versionUnknown;
+
+  /// No description provided for @autoCheckUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-check for updates'**
+  String get autoCheckUpdate;
+
+  /// No description provided for @autoCheckUpdateDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for a new version on startup (at most once every 24 hours)'**
+  String get autoCheckUpdateDesc;
+
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'You are on the latest version'**
+  String get updateUpToDate;
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to check for updates'**
+  String get updateCheckFailed;
+
+  /// No description provided for @updateAvailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update available'**
+  String get updateAvailableTitle;
+
+  /// No description provided for @updateVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String updateVersionLabel(String version);
+
+  /// No description provided for @updateNotesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s new'**
+  String get updateNotesLabel;
+
+  /// No description provided for @updateSizeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Package size'**
+  String get updateSizeLabel;
+
+  /// No description provided for @updatePubDateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Release date'**
+  String get updatePubDateLabel;
+
+  /// No description provided for @updateForceNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a required update. Please install it to continue.'**
+  String get updateForceNotice;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Update now'**
+  String get updateNow;
+
+  /// No description provided for @updateLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get updateLater;
+
+  /// No description provided for @updateInstallPermissionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Install permission required'**
+  String get updateInstallPermissionTitle;
+
+  /// No description provided for @updateInstallPermissionMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow ClipSync to install apps in system settings, then come back and tap \"Update now\" again.'**
+  String get updateInstallPermissionMessage;
+
+  /// No description provided for @updateDownloadingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading update'**
+  String get updateDownloadingTitle;
+
+  /// No description provided for @updateDownloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String updateDownloadingPercent(int percent);
+
+  /// No description provided for @updateDownloadPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing download…'**
+  String get updateDownloadPreparing;
+
+  /// No description provided for @updateDownloadLaunched.
+  ///
+  /// In en, this message translates to:
+  /// **'System installer opened. Follow the prompts to finish installing.'**
+  String get updateDownloadLaunched;
+
+  /// No description provided for @updateDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to download update'**
+  String get updateDownloadFailed;
+
+  /// No description provided for @updateNativeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app updates are not supported on this device'**
+  String get updateNativeUnavailable;
+
+  /// No description provided for @updateErrorSignatureMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Package signature does not match the current app'**
+  String get updateErrorSignatureMismatch;
+
+  /// No description provided for @updateErrorChecksumMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Package verification failed, please retry'**
+  String get updateErrorChecksumMismatch;
+
+  /// No description provided for @updateErrorSizeMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Package size verification failed, please retry'**
+  String get updateErrorSizeMismatch;
+
+  /// No description provided for @updateErrorInsufficientSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient storage space, please free up space and retry'**
+  String get updateErrorInsufficientSpace;
+
+  /// No description provided for @updateErrorHttpsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Only HTTPS download URLs are supported'**
+  String get updateErrorHttpsRequired;
+
+  /// No description provided for @updateErrorPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Install permission not granted'**
+  String get updateErrorPermission;
+
+  /// No description provided for @updateErrorDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed. Check your connection and retry.'**
+  String get updateErrorDownload;
+
+  /// No description provided for @updateErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Download timed out, please retry'**
+  String get updateErrorTimeout;
+
+  /// No description provided for @updateErrorInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to open the system installer'**
+  String get updateErrorInstall;
+
+  /// No description provided for @updateErrorUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed, please try again later'**
+  String get updateErrorUnknown;
 }
 
 class _AppLocalizationsDelegate

@@ -21,6 +21,8 @@ const AiPage = lazy(() => import('@/pages/ai'));
 // AN-02：客户端策略下发页（复用 configs.view/manage 权限键，不新增权限）
 const PoliciesPage = lazy(() => import('@/pages/policies'));
 const AuditPage = lazy(() => import('@/pages/audit'));
+// 用户反馈工单（admin.feedback.view，只读列表）
+const FeedbackPage = lazy(() => import('@/pages/feedback'));
 // AN-12：管理员安全策略 —— 管理员会话页（复用 admin.users.view，不新增权限）
 const SecurityPage = lazy(() => import('@/pages/security'));
 const RolesPage = lazy(() => import('@/pages/roles'));
@@ -120,6 +122,14 @@ export function AppRoutes() {
           element={lazyNode(
             <RequireRole permission="admin.release.manage">
               <ReleasesPage />
+            </RequireRole>,
+          )}
+        />
+        <Route
+          path="/feedback"
+          element={lazyNode(
+            <RequireRole permission="admin.feedback.view">
+              <FeedbackPage />
             </RequireRole>,
           )}
         />

@@ -933,3 +933,45 @@ export interface PlanPatchPayload {
   features?: Record<string, unknown>;
   is_active?: boolean;
 }
+
+// ─────────────── 用户反馈工单域（GET /api/admin/feedback） ───────────────
+
+/** feedback_tickets.category（与迁移 079 CHECK 约束、服务端白名单一致） */
+export type FeedbackCategory = 'feature' | 'bug' | 'performance' | 'ui' | 'other';
+
+/** feedback_tickets.status（本期服务端只写 open，保留完整生命周期枚举） */
+export type FeedbackStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+
+/**
+ * 管理台反馈工单行（GET /api/admin/feedback 的 data.items 元素，camelCase）。
+ * 提交人信息来自 LEFT JOIN users：用户注销后 userId 置空，邮箱/昵称可能为 null；
+ * GitHub 同步失败只记录 githubSyncError，不影响工单本身。
+ */
+export interface FeedbackItem {
+  id: string;
+  title: string;
+  category: FeedbackCategory;
+  content: string;
+  contact: string | null;
+  appVersion: string | null;
+  platform: string | null;
+  status: FeedbackStatus;
+  emailSent: boolean;
+  emailError: string | null;
+  githubIssueNumber: number | null;
+  githubIssueUrl: string | null;
+  githubSyncError: string | null;
+  githubSyncedAt: string | null;
+  createdAt: string;
+  userId: string | null;
+  userEmail: string | null;
+  userNickname: string | null;
+}
+
+/** 反馈列表查询参数（status/category 传 'all' 或空串表示不过滤） */
+export interface FeedbackListParams {
+  page: number;
+  pageSize: number;
+  status?: FeedbackStatus | 'all';
+  category?: FeedbackCategory | 'all';
+}

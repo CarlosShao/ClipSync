@@ -216,10 +216,19 @@ const postMigrations = [
      AND NOT COALESCE((metadata->>'e2eLegacy')::boolean, false)`,
 ];
 
+// 会话级 advisory lock 键：cluster 多 worker / 多容器同时启动时串行执行迁移，
+// 避免并发 CREATE TABLE / ALTER TABLE / 写 schema_migrations 的竞态。
+const MIGRATION_ADVISORY_LOCK_KEY = 918273645;
+
 async function migrate() {
   logger.info('Running database migrations...');
   const client = await pool.connect();
+  let lockAcquired = false;
   try {
+    // 必须在执行迁移的同一连接上加锁/解锁（advisory lock 是会话级的）
+    await client.query(`SELECT pg_advisory_lock(${MIGRATION_ADVISORY_LOCK_KEY})`);
+    lockAcquired = true;
+
     // 创建 schema_migrations 表（如果不存在）
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -343,6 +352,14 @@ async function migrate() {
 
     logger.info('All migrations completed successfully.');
   } finally {
+    if (lockAcquired) {
+      try {
+        await client.query(`SELECT pg_advisory_unlock(${MIGRATION_ADVISORY_LOCK_KEY})`);
+      } catch (unlockErr) {
+        // 连接已断开时 PG 会自动释放会话锁；记录后仍要继续 release，不能掩盖原始迁移异常
+        logger.error('Failed to release migration advisory lock:', { error: unlockErr.message });
+      }
+    }
     client.release();
   }
 }

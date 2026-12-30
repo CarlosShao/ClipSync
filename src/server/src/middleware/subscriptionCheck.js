@@ -25,7 +25,7 @@ async function subscriptionCheck(req, res, next) {
 
     const user = userResult.rows[0];
 
-    logger.info('[SubscriptionCheck] User:', {
+    logger.debug('[SubscriptionCheck] User:', {
       userId,
       subscriptionStatus: user.subscription_status,
       currentSubscriptionId: user.current_subscription_id,
@@ -280,12 +280,28 @@ async function downgradeToFree(userId) {
 /**
  * 获取套餐信息（按名称）
  */
+// 套餐目录进程内缓存：每个已认证请求都会经 subscriptionCheck 查 Free 套餐，
+// 60s TTL 足够短（管理端写套餐会主动 invalidatePlanCache()），避免每请求一次 DB 查询。
+const PLAN_CACHE_TTL_MS = 60 * 1000;
+const planCache = new Map(); // planName → { plan, expiresAt }
+
+/** 清空套餐缓存（套餐写操作后调用；测试隔离用） */
+function invalidatePlanCache() {
+  planCache.clear();
+}
+
 async function getPlanByName(planName) {
+  const cached = planCache.get(planName);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.plan;
+  }
+
   const result = await pool.query('SELECT * FROM subscription_plans WHERE name = $1 AND is_active = true', [planName]);
-  
+
+  let plan;
   if (result.rows.length === 0) {
     // 返回默认Free套餐
-    return {
+    plan = {
       name: 'Free',
       maxDevices: 2,
       maxClipboardItems: 50,
@@ -300,17 +316,20 @@ async function getPlanByName(planName) {
         version_history_days: 3,
       },
     };
+  } else {
+    const row = result.rows[0];
+    plan = {
+      name: row.name,
+      maxDevices: row.max_devices,
+      maxClipboardItems: row.max_clipboard_items,
+      maxFileSizeMb: row.max_file_size_mb,
+      maxStorageMb: row.max_storage_mb,
+      features: typeof row.features === 'string' ? JSON.parse(row.features) : row.features,
+    };
   }
-  
-  const plan = result.rows[0];
-  return {
-    name: plan.name,
-    maxDevices: plan.max_devices,
-    maxClipboardItems: plan.max_clipboard_items,
-    maxFileSizeMb: plan.max_file_size_mb,
-    maxStorageMb: plan.max_storage_mb,
-    features: typeof plan.features === 'string' ? JSON.parse(plan.features) : plan.features,
-  };
+
+  planCache.set(planName, { plan, expiresAt: Date.now() + PLAN_CACHE_TTL_MS });
+  return plan;
 }
 
 export {
@@ -322,4 +341,5 @@ export {
   checkTrialEligibility,
   downgradeToFree,
   getPlanByName,
+  invalidatePlanCache,
 };

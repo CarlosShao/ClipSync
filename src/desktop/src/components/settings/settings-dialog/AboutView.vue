@@ -6,6 +6,8 @@ import { useSonner } from '@/composables/useSonner'
 import Button from '@/components/ui/button/Button.vue'
 import { api } from '@/api/client'
 import * as tauri from '@/lib/tauri'
+import Switch from '@/components/ui/switch/Switch.vue'
+import { isAutoCheckUpdateEnabled, setAutoCheckUpdateEnabled } from '@/utils/updateCheck'
 import FeedbackDialog from './FeedbackDialog.vue'
 import { Github, ExternalLink, RefreshCw, MessageSquare, ChevronRight } from 'lucide-vue-next'
 
@@ -19,6 +21,8 @@ const installingUpdate = ref(false)
 /** 有待安装的新版本 → 就地展示"发现新版本 vX + 立即安装/稍后"；forceUpdate=true 时不可跳过（无"稍后"） */
 const pendingUpdate = ref<{ version: string; forceUpdate: boolean } | null>(null)
 const lastChecked = ref('')
+/** 启动时自动检查更新（localStorage，默认开启；关闭后手动检查按钮仍可用） */
+const autoCheckUpdate = ref(isAutoCheckUpdateEnabled())
 /** 「发送反馈」应用内工单弹窗（原行为是跳转 GitHub Issues 外链） */
 const feedbackOpen = ref(false)
 
@@ -36,6 +40,11 @@ function errMessage(e: unknown, fallbackKey: string): string {
   // Rust 侧约定标记（lib.rs check_for_updates），映射为本地化文案而非透传中文
   if (raw === 'UPDATER_NOT_CONFIGURED') return t('sg_update_not_configured')
   return raw || t(fallbackKey)
+}
+
+function onToggleAutoCheckUpdate(v: boolean) {
+  autoCheckUpdate.value = v
+  setAutoCheckUpdateEnabled(v)
 }
 
 async function checkForUpdates() {
@@ -117,6 +126,15 @@ async function installUpdate() {
           <RefreshCw :size="14" :class="{ spin: checkingUpdate }" />
           {{ checkingUpdate ? t('sg_update_checking') : t('btn_check') }}
         </Button>
+      </div>
+
+      <!-- 启动时自动检查更新开关：默认开启；关闭后仅停用启动静默检查，手动按钮仍可用 -->
+      <div class="about-line">
+        <div class="about-line-text">
+          <div class="about-line-label">{{ t('sg_update_auto') }}</div>
+          <div class="about-line-hint about-line-hint--block">{{ t('sg_update_auto_h') }}</div>
+        </div>
+        <Switch :model-value="autoCheckUpdate" @update:model-value="onToggleAutoCheckUpdate" />
       </div>
 
       <!-- A7：发现新版本 → 就地确认；确认后才 download_and_install + relaunch。
@@ -254,6 +272,16 @@ async function installUpdate() {
   font-weight: 400;
   color: var(--text-tertiary);
   margin-left: 6px;
+}
+.about-line-text {
+  flex: 1;
+  min-width: 0;
+}
+.about-line-hint--block {
+  display: block;
+  margin-left: 0;
+  margin-top: 2px;
+  line-height: 1.5;
 }
 .about-line--link {
   text-decoration: none;

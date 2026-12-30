@@ -17,10 +17,12 @@ import "package:clipsync_mobile/screens/templates/templates_screen.dart";
 import "package:clipsync_mobile/services/biometric_service.dart";
 import "package:clipsync_mobile/services/server_config.dart";
 import "package:clipsync_mobile/services/sync_service.dart";
+import "package:clipsync_mobile/services/update_service.dart";
 import "package:clipsync_mobile/theme/app_theme.dart";
 import "package:clipsync_mobile/utils/avatar_utils.dart";
 import "package:clipsync_mobile/widgets/common/app_card.dart";
 import "package:clipsync_mobile/widgets/common/section_divider.dart";
+import "package:clipsync_mobile/widgets/common/update_dialog.dart";
 
 /// 设置页面（移动端）
 class SettingsScreen extends StatefulWidget {
@@ -45,10 +47,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// T4.6：设备是否具备可用生物识别能力（不支持则开关禁用）
   bool _biometricSupported = false;
 
+  /// T5：自动更新状态
+  final UpdateService _updateService = UpdateService();
+  String? _appVersionLabel;
+  bool _checkingUpdate = false;
+  bool _autoCheckUpdate = true;
+
   @override
   void initState() {
     super.initState();
     _loadSettings();
+    _loadUpdateInfo();
   }
 
   @override
@@ -80,6 +89,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _biometricSupported = biometricSupported;
       _biometricLockEnabled = biometricLockEnabled;
     });
+  }
+
+  /// T5：读取当前版本号与自动检查更新开关
+  Future<void> _loadUpdateInfo() async {
+    final version = await _updateService.getCurrentVersionLabel();
+    final autoCheck = await _updateService.isAutoCheckEnabled();
+    if (!mounted) return;
+    setState(() {
+      _appVersionLabel = version;
+      _autoCheckUpdate = autoCheck;
+    });
+  }
+
+  /// T5：手动检查更新（有更新弹对话框，无更新/失败给提示）
+  Future<void> _checkUpdate() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      await runManualUpdateCheck(context, service: _updateService);
+    } finally {
+      if (mounted) {
+        setState(() => _checkingUpdate = false);
+      }
+    }
+  }
+
+  Future<void> _toggleAutoCheckUpdate(bool value) async {
+    setState(() => _autoCheckUpdate = value);
+    await _updateService.setAutoCheckEnabled(value);
   }
 
   Future<void> _saveServerUrl() async {
@@ -328,6 +366,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: _buildSubscriptionSetting(),
             ),
           ],
+          const SizedBox(height: AppSpacing.md),
+
+          // 关于、更新与反馈（T5）
+          SectionDivider(title: l10n.sectionAbout),
+          AppCard(
+            surfaceTier: SurfaceTier.low,
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _buildCheckUpdateTile(),
+                const Divider(height: 1),
+                _buildAutoCheckUpdateSetting(),
+                const Divider(height: 1),
+                _buildFeedbackTile(),
+              ],
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
 
           // 退出登录与关于
@@ -822,6 +877,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       subtitle: Text(l10n.logoutDesc),
       onTap: _confirmLogout,
+    );
+  }
+
+  /// T5：检查更新行——展示当前版本 + 检查按钮
+  Widget _buildCheckUpdateTile() {
+    final l10n = AppLocalizations.of(context);
+    final versionText = (_appVersionLabel == null || _appVersionLabel!.isEmpty)
+        ? l10n.versionUnknown
+        : _appVersionLabel!;
+    return ListTile(
+      leading: const Icon(Icons.system_update_outlined),
+      title: Text(l10n.checkUpdate),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.currentVersionLabel(versionText)),
+          Text(l10n.checkUpdateDesc),
+        ],
+      ),
+      isThreeLine: true,
+      trailing: _checkingUpdate
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : TextButton(
+              onPressed: _checkUpdate,
+              child: Text(l10n.checkUpdate),
+            ),
+    );
+  }
+
+  /// T5：启动时自动检查更新开关（默认开启，SharedPreferences auto_check_update）
+  Widget _buildAutoCheckUpdateSetting() {
+    final l10n = AppLocalizations.of(context);
+    return SwitchListTile(
+      secondary: const Icon(Icons.update),
+      title: Text(l10n.autoCheckUpdate),
+      subtitle: Text(l10n.autoCheckUpdateDesc),
+      value: _autoCheckUpdate,
+      onChanged: _toggleAutoCheckUpdate,
+    );
+  }
+
+  /// T5：意见反馈入口（分类/标题/描述/图片附件 → POST /api/feedback）
+  Widget _buildFeedbackTile() {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(Icons.feedback_outlined),
+      title: Text(l10n.feedbackEntryTitle),
+      subtitle: Text(l10n.feedbackEntryDesc),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => context.push(AppRoutes.feedback),
     );
   }
 

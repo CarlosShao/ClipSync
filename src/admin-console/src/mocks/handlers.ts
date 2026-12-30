@@ -39,6 +39,7 @@ import {
   mockConfigs,
   mockDeviceKeySummaries,
   mockDevices,
+  mockFeedbackTickets,
   mockFlags,
   mockOrders,
   mockPermissions,
@@ -2059,6 +2060,34 @@ const adminSessionHandlers = [
   }),
 ];
 
+// ─────────────── 用户反馈工单（GET /api/admin/feedback） ───────────────
+
+const feedbackHandlers = [
+  // 只读列表：支持 page/pageSize/status/category，返回契约壳 { items, total, page, pageSize }
+  http.get('/api/admin/feedback', async ({ request }) => {
+    await delay(200);
+    const url = new URL(request.url);
+    const page = numParam(url, 'page', 1);
+    const pageSize = Math.min(numParam(url, 'pageSize', 20), 100);
+    const status = url.searchParams.get('status')?.trim() ?? '';
+    const category = url.searchParams.get('category')?.trim() ?? '';
+
+    const filtered = mockFeedbackTickets.filter((item) => {
+      if (status && status !== 'all' && item.status !== status) return false;
+      if (category && category !== 'all' && item.category !== category) return false;
+      return true;
+    });
+
+    const paged = pageOf(filtered, page, pageSize);
+    return ok({
+      items: paged.list,
+      total: paged.total,
+      page: paged.page,
+      pageSize: paged.pageSize,
+    });
+  }),
+];
+
 // ─────────────── AN-04 追加：版本发布管理 ───────────────
 
 /** 版本号格式（与服务端 releases.js validateVersion 同口径：semver 三段） */
@@ -2209,6 +2238,7 @@ export const handlers = [
   ...usersHandlers,
   ...ordersHandlers,
   ...auditHandlers,
+  ...feedbackHandlers,
   ...roleHandlers,
   ...configHandlers,
   ...policiesHandlers,

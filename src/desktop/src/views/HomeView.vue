@@ -62,6 +62,12 @@ import {
 import { api, toggleSensitive } from '@/api/client'
 import { ensureDeviceId } from '@/composables/clipboardUpload'
 import { Lock, AlertTriangle, Megaphone, X } from 'lucide-vue-next'
+import {
+  AUTO_UPDATE_CHECK_DELAY_MS,
+  dismissUpdateVersion,
+  isAutoCheckUpdateEnabled,
+  shouldShowUpdatePrompt,
+} from '@/utils/updateCheck'
 
 const configStore = useConfigStore()
 const { t } = useI18n()
@@ -294,6 +300,12 @@ let offWsMessage: (() => void) | null = null
 let nativeNotifPermission = false
 // 托盘菜单事件（A7 由 Rust emit，前端只 listen）：卸载时统一摘除
 let trayUnlisteners: (() => void)[] = []
+// === 启动自动检查更新（规格 §3.4）===
+// 静默检查结果：非阻塞提示条；forceUpdate 时无「稍后」、不可跳过
+const startupUpdate = ref<{ version: string; forceUpdate: boolean } | null>(null)
+const installingStartupUpdate = ref(false)
+let startupUpdateTimer: ReturnType<typeof setTimeout> | null = null
+let startupUpdateDisposed = false
 
 // === CO-21 维护模式（桌面横幅 + 同步暂停）===
 // 数据源：启动时 GET /api/app/maintenance（公开快照端点，无需 token）+ WS maintenance.updated 推送。
@@ -395,6 +407,56 @@ async function runUpdateCheck() {
     console.warn('[Home] check for updates failed:', e?.message || e)
     toast.show(t('upd_check_failed'), 'error')
   }
+}
+
+/** 查询服务端强更标记（与 AboutView 同源）；失败静默按普通更新处理 */
+async function fetchForceUpdateFlag(): Promise<boolean> {
+  try {
+    const r = await api<{ forceUpdate?: boolean }>('GET', '/api/app/version')
+    return !!(r.ok && r.data && r.data.forceUpdate)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 启动后静默检查更新：已是最新/失败不提示（不弹 toast 打扰），
+ * 只有发现更新且未被该版本跳过（或强更）时才展示顶部更新提示条。
+ */
+async function runSilentStartupUpdateCheck() {
+  try {
+    const res = await tauri.checkForUpdates()
+    if (startupUpdateDisposed) return
+    if (!res?.hasUpdate || !res.version) return
+    const forceUpdate = await fetchForceUpdateFlag()
+    if (startupUpdateDisposed) return
+    if (!shouldShowUpdatePrompt(res.version, forceUpdate)) return
+    startupUpdate.value = { version: res.version, forceUpdate }
+  } catch (e: unknown) {
+    // 静默失败：不打扰用户（手动检查/托盘检查仍会给出明确错误提示）
+    console.warn('[Home] silent update check failed:', e instanceof Error ? e.message : e)
+  }
+}
+
+async function installStartupUpdate() {
+  if (installingStartupUpdate.value) return
+  installingStartupUpdate.value = true
+  toast.show(t('sg_update_installing'), 'info')
+  try {
+    await tauri.installUpdate()
+  } catch (e: unknown) {
+    const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+    const msg = raw === 'UPDATER_NOT_CONFIGURED' ? t('sg_update_not_configured') : raw || t('sg_update_fail')
+    toast.show(msg, 'error')
+  } finally {
+    installingStartupUpdate.value = false
+  }
+}
+
+function dismissStartupUpdate() {
+  if (!startupUpdate.value || startupUpdate.value.forceUpdate) return
+  dismissUpdateVersion(startupUpdate.value.version)
+  startupUpdate.value = null
 }
 
 /** 列表「更多 → 版本历史」：记录条目 id 并打开版本历史弹窗（B9 / 决策 D4） */
@@ -613,10 +675,23 @@ onMounted(async () => {
   } catch (e) {
     console.warn('[Home] setTitlebarMode failed:', e)
   }
+
+  // 启动自动检查更新：延迟约 8 秒静默检查（关闭开关后不自动检查，手动/托盘入口仍可用）
+  if (isAutoCheckUpdateEnabled()) {
+    startupUpdateTimer = setTimeout(() => {
+      startupUpdateTimer = null
+      void runSilentStartupUpdateCheck()
+    }, AUTO_UPDATE_CHECK_DELAY_MS)
+  }
 })
 
 onUnmounted(() => {
   if (stopPolling) stopPolling()
+  startupUpdateDisposed = true
+  if (startupUpdateTimer) {
+    clearTimeout(startupUpdateTimer)
+    startupUpdateTimer = null
+  }
   detachWsHandler()
   detachTrayListeners()
   resetKeyboardLayers()
@@ -802,6 +877,34 @@ function confirmAction() {
         <div v-if="maintenanceOn" class="maintenance-banner" role="alert">
           <AlertTriangle :size="16" :stroke-width="2" />
           <span>{{ t('maintenance_banner') }}</span>
+        </div>
+        <!-- 启动自动检查发现更新：非阻塞提示条；强制更新时不可跳过（无「稍后」） -->
+        <div
+          v-if="startupUpdate"
+          class="update-banner"
+          :class="{ 'update-banner--force': startupUpdate.forceUpdate }"
+          role="status"
+        >
+          <AlertTriangle v-if="startupUpdate.forceUpdate" :size="16" :stroke-width="2" class="update-banner-icon" />
+          <span class="update-banner-text">
+            {{ t('sg_update_found', { v: startupUpdate.version }) }}
+            <span v-if="startupUpdate.forceUpdate" class="update-banner-force">{{ t('sg_update_force_hint') }}</span>
+          </span>
+          <button
+            class="announcement-btn announcement-btn--primary"
+            :disabled="installingStartupUpdate"
+            @click="installStartupUpdate"
+          >
+            {{ t('btn_install') }}
+          </button>
+          <button
+            v-if="!startupUpdate.forceUpdate"
+            class="announcement-btn"
+            :disabled="installingStartupUpdate"
+            @click="dismissStartupUpdate"
+          >
+            {{ t('btn_later') }}
+          </button>
         </div>
         <!-- CO-35 公告横幅：最新一条 persistent 未读公告，可关闭（记忆到 localStorage） -->
         <div v-if="bannerAnnouncement" class="announcement-banner" role="status">
@@ -1028,9 +1131,39 @@ function confirmAction() {
 }
 /* CO-21：横幅存在时视图区让出其高度（视图根元素弹性填充剩余空间；
    无横幅时单个视图子元素仍占满 main-content，行为不变） */
-.main-content > :not(.maintenance-banner):not(.announcement-banner) {
+.main-content > :not(.maintenance-banner):not(.announcement-banner):not(.update-banner) {
   flex: 1;
   min-height: 0;
+}
+/* 启动自动检查更新提示条：非阻塞，与公告横幅同一套布局语言 */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 8px 16px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  font-size: 13px;
+}
+.update-banner--force {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-bottom-color: var(--warning);
+}
+.update-banner-icon {
+  flex-shrink: 0;
+}
+.update-banner-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.update-banner-force {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
 }
 /* CO-35 公告横幅：内容区顶部全宽提示条，用 accent 色板与维护警示条（warning）区分 */
 .announcement-banner {
@@ -1106,6 +1239,10 @@ function confirmAction() {
 .announcement-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+.announcement-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .announcement-btn--primary {
   border-color: var(--accent);

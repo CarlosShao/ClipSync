@@ -12,8 +12,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?请在 .env 设置 DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME:-clipsync}
       TZ: Asia/Shanghai
-    ports:
-      - "5432:5432"
+    # 2026-12-30 审计 T4：不再对宿主发布端口，避免 PostgreSQL 暴露到公网；
+    # 仅 compose 内网（clipsync-net）中的 api-1/api-2/backup 通过服务名 postgres 访问。
+    ports: []
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -40,8 +41,9 @@ services:
       --requirepass ${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
-    ports:
-      - "6379:6379"
+    # 2026-12-30 审计 T4：不再对宿主发布端口，避免 Redis 暴露到公网；
+    # 仅 compose 内网（clipsync-net）中的 api-1/api-2 通过服务名 redis 访问。
+    ports: []
     volumes:
       - redis_data:/data
     healthcheck:

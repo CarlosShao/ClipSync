@@ -96,5 +96,7 @@ flutter {
 }
 
 dependencies {
+    // T7：应用内更新使用 androidx.core.content.FileProvider（core-ktx 传递引入 androidx.core:core）
+    implementation("androidx.core:core-ktx:1.13.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

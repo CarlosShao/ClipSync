@@ -33,7 +33,7 @@ const router = Router();
 
 // ───────────────────────── 权限展示目录 ─────────────────────────
 
-// 13 项权限目录的展示元数据（顺序/分组/名称与前端 mocks/data.ts 契约一致）。
+// 后台权限目录的展示元数据（顺序/分组/名称与前端 mocks/data.ts 契约一致）。
 // DB permissions 表只存 perm_key/category/description；这里补齐「展示分类 + 展示名 + superAdminOnly」。
 // AF-53：导出目录供 index.js 启动自检与 getRegisteredPermKeys() 比对
 export const PERM_CATALOG = [
@@ -51,6 +51,7 @@ export const PERM_CATALOG = [
   { permKey: 'admin.configs.manage', name: '系统参数与功能开关', category: 'operations', superAdminOnly: true },
   { permKey: 'admin.announce.send', name: '公告与通知下发', category: 'operations' },
   { permKey: 'admin.release.manage', name: '版本发布管理（发布/编辑/撤回/删除）', category: 'operations', superAdminOnly: true }, // 065/AN-04
+  { permKey: 'admin.feedback.view', name: '查看用户反馈工单', category: 'operations' }, // 093/T1
 ];
 
 const PERM_CATALOG_MAP = new Map(PERM_CATALOG.map((p) => [p.permKey, p]));
@@ -148,7 +149,7 @@ const permissionsRouter = Router();
 
 /**
  * GET /api/admin/permissions
- * 13 项后台权限目录（含 category 分组字段与 superAdminOnly 标记）。
+ * 后台权限目录（含 category 分组字段与 superAdminOnly 标记）。
  * 以 DB permissions(category='admin') 为事实来源，合并展示元数据；
  * DB 存在而目录未登记的键兜底追加（name 取 description）。
  */

@@ -22,6 +22,7 @@ import "package:clipsync_mobile/theme/app_theme.dart";
 import "package:clipsync_mobile/utils/performance.dart";
 import "package:clipsync_mobile/widgets/common/empty_state.dart";
 import "package:clipsync_mobile/widgets/common/error_state.dart";
+import "package:clipsync_mobile/widgets/common/update_dialog.dart";
 import "package:clipsync_mobile/widgets/device_card.dart";
 
 /// 主页骨架（T2.2 应用骨架）：Material 3 NavigationBar 4 tab shell。
@@ -85,7 +86,17 @@ class _HomeScreenState extends State<HomeScreen> {
     // 异常（模拟器红屏已踩坑）。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadData();
+      if (mounted) _maybeAutoCheckUpdate();
     });
+  }
+
+  /// T5：登录后首页首帧静默检查更新（受 24h 节流与 auto_check_update 开关控制，
+  /// 不阻塞启动，异常在 runAutoUpdateCheck 内吞掉只打日志）。
+  void _maybeAutoCheckUpdate() {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated || auth.token == null) return;
+    unawaited(runAutoUpdateCheck(context));
   }
 
   /// 数据加载 + WS 连接（自旧版 home_screen 原样保留）。

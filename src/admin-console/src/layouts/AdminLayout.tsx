@@ -9,6 +9,7 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  MessageOutlined,
   MobileOutlined,
   MonitorOutlined,
   RobotOutlined,
@@ -50,7 +51,7 @@ interface NavItem {
  *   1. 概览 —— 看板只此一项，置于最顶
  *   2. 业务 —— 日常运营高频：用户 / 设备 / 订单 / 退款审核 / 订阅
  *   3. 配置 —— 低频、影响面大：套餐定价、客户端策略
- *   4. 系统 —— 管理自身：权限、会话、审计、发布、运维、AI、设置
+ *   4. 系统 —— 管理自身：权限、会话、审计、反馈、发布、运维、AI、设置
  *      · 系统设置置于末位（管理台惯例：设置不放业务区）
  *      · 超管专属项（release/ops/ai）集中在系统段尾部，普通 admin 看不到它们，
  *        其菜单自然只剩「系统设置」，不会出现空组
@@ -121,6 +122,13 @@ const NAV_GROUPS: NavGroup[] = [
       // AN-12：管理员安全策略 —— 管理员会话（复用 admin.users.view，不新增权限键）
       { key: '/security', label: '管理员会话', icon: <SafetyOutlined />, perm: 'admin.users.view' },
       { key: '/audit', label: '审计日志', icon: <FileSearchOutlined />, perm: 'admin.audit.view' },
+      // 用户反馈工单（admin.feedback.view，只读）
+      {
+        key: '/feedback',
+        label: '用户反馈',
+        icon: <MessageOutlined />,
+        perm: 'admin.feedback.view',
+      },
       // AN-04：版本发布管理（admin.release.manage，065 迁移仅授 super_admin）
       {
         key: '/releases',

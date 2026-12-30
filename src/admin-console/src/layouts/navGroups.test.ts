@@ -55,6 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
       { key: '/roles', label: '角色权限', perm: 'admin.roles.view' },
       { key: '/security', label: '管理员会话', perm: 'admin.users.view' },
       { key: '/audit', label: '审计日志', perm: 'admin.audit.view' },
+      { key: '/feedback', label: '用户反馈', perm: 'admin.feedback.view' },
       { key: '/releases', label: '版本发布', perm: 'admin.release.manage' },
       { key: '/ops', label: '运维监控', perm: 'admin.ops.view' },
       { key: '/ai', label: 'AI 平台', perm: 'admin.ai.manage' },
@@ -86,16 +87,17 @@ const ALL_PERMS = [
   'admin.announce.send',
   'admin.roles.view',
   'admin.audit.view',
+  'admin.feedback.view',
   'admin.release.manage',
   'admin.ops.view',
   'admin.ai.manage',
 ];
 
 describe('侧边栏菜单：分组与排序', () => {
-  it('超管可见全部 15 项，分成 4 组', () => {
+  it('超管可见全部 16 项，分成 4 组', () => {
     const g = visibleGroups(ALL_PERMS, true);
     expect(g.map((x) => x.key)).toEqual(['g-overview', 'g-business', 'g-config', 'g-system']);
-    expect(g.flatMap((x) => x.children)).toHaveLength(15);
+    expect(g.flatMap((x) => x.children)).toHaveLength(16);
   });
 
   it('组顺序为 概览 → 业务运营 → 配置 → 系统', () => {
@@ -154,6 +156,7 @@ describe('侧边栏菜单：权限裁剪不留空组', () => {
       'admin.announce.send',
       'admin.roles.view',
       'admin.audit.view',
+      'admin.feedback.view',
     ];
     const g = visibleGroups(adminPerms);
     const sys = g.find((x) => x.key === 'g-system');
@@ -161,6 +164,7 @@ describe('侧边栏菜单：权限裁剪不留空组', () => {
     expect(sys?.children.length).toBeGreaterThan(0);
     // 超管专属项必须不可见
     const sysKeys = (sys?.children ?? []).map((c) => c.key);
+    expect(sysKeys).toContain('/feedback');
     expect(sysKeys).not.toContain('/releases');
     expect(sysKeys).not.toContain('/ops');
     expect(sysKeys).not.toContain('/ai');

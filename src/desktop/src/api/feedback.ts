@@ -4,7 +4,8 @@
 //
 // 请求契约以 src/server/src/routes/feedback.js 为准：
 //   body：{ title, category, content, contact?, appVersion?, platform? }
-//   200 ：{ ok: true, id, status, createdAt, emailSent }
+//   200 ：{ ok: true, id, status, createdAt, emailSent,
+//           githubSynced?, githubIssueNumber?, githubIssueUrl? }
 //   400 ：{ error, code }；401（未登录，由 authenticateToken 返回）
 // 该端点是「需登录 + 真 CSRF」的写请求，鉴权头与 X-CSRF-Token 一律交给统一的
 // api() 处理（client.ts 里那套：Bearer + CSRF + 幂等键 + 401 刷新），本文件不裸 fetch。
@@ -54,6 +55,12 @@ export interface FeedbackTicket {
   createdAt: string
   /** 是否真实投递到 SMTP（false 仅代表邮件未发出，工单已入库） */
   emailSent: boolean
+  /** 服务端是否已尽力同步到 GitHub Issue（未配置 token 等情况为 false） */
+  githubSynced?: boolean
+  /** 同步成功时创建的 GitHub Issue 编号 */
+  githubIssueNumber?: number | null
+  /** 同步成功时创建的 GitHub Issue 链接；前端据此展示可点击链接 */
+  githubIssueUrl?: string | null
 }
 
 /** POST /api/feedback — 提交一条应用内反馈工单 */

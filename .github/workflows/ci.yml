@@ -395,9 +395,45 @@ jobs:
             git log -1 --oneline | tee -a .last_deploy_log
             echo "    上一版本已记录: $(cat .last_deploy_commit)"
 
+            # === 备份生产现场 nginx 配置 ===
+            # nginx/nginx.conf 与 nginx/conf.d/clipsync.conf 被 git 跟踪，服务器上常有现场改动，
+            # `git reset --hard` 会把它们冲回仓库版本 ⇒ 先备份到 /tmp 临时目录，reset 后再恢复。
+            # 备份失败不致命（只告警并继续部署），恢复时逐文件检查备份是否存在。
+            NGINX_BACKUP_DIR=""
+            if NGINX_BACKUP_DIR=$(mktemp -d /tmp/clipsync-nginx-backup.XXXXXX 2>/dev/null); then
+              for nginx_file in nginx/nginx.conf nginx/conf.d/clipsync.conf; do
+                if [ -f "$nginx_file" ]; then
+                  if mkdir -p "$NGINX_BACKUP_DIR/$(dirname "$nginx_file")" \
+                     && cp -p "$nginx_file" "$NGINX_BACKUP_DIR/$nginx_file"; then
+                    echo "==> 已备份现场 nginx 配置: $nginx_file -> $NGINX_BACKUP_DIR/$nginx_file"
+                  else
+                    echo "::warning::备份 $nginx_file 失败（继续执行，reset 后该文件可能回到仓库版本）"
+                  fi
+                fi
+              done
+            else
+              NGINX_BACKUP_DIR=""
+              echo "::warning::创建 nginx 备份临时目录失败（继续执行，reset 后 nginx 配置可能回到仓库版本）"
+            fi
+
             echo "==> 拉取最新代码（本 job 已限定只在 master 上手动触发）"
             git fetch origin master
             git reset --hard origin/master
+
+            # === 恢复现场 nginx 配置 ===
+            if [ -n "$NGINX_BACKUP_DIR" ] && [ -d "$NGINX_BACKUP_DIR" ]; then
+              for nginx_file in nginx/nginx.conf nginx/conf.d/clipsync.conf; do
+                if [ -f "$NGINX_BACKUP_DIR/$nginx_file" ]; then
+                  if mkdir -p "$(dirname "$nginx_file")" \
+                     && cp -p "$NGINX_BACKUP_DIR/$nginx_file" "$nginx_file"; then
+                    echo "==> 已恢复现场 nginx 配置: $nginx_file"
+                  else
+                    echo "::warning::恢复 $nginx_file 失败，请手动从 $NGINX_BACKUP_DIR/$nginx_file 恢复"
+                  fi
+                fi
+              done
+              echo "==> nginx 配置备份保留在 $NGINX_BACKUP_DIR（如需人工比对可使用）"
+            fi
 
             # === 重启后端：按 compose 文件挑**真实存在**的服务名，挑不出来就失败 ===
             if [ -f docker-compose.prod.yml ]; then

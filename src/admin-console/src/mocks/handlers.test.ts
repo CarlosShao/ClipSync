@@ -4,6 +4,7 @@ import { handlers } from '@/mocks/handlers';
 import {
   mockAnnouncements,
   mockAuditLogs,
+  mockFeedbackTickets,
   mockOrders,
   mockPlans,
   mockRoles,
@@ -17,6 +18,7 @@ import type {
   ApiResp,
   AuditLog,
   FeatureFlag,
+  FeedbackItem,
   OpsBackups,
   OpsOverview,
   Order,
@@ -776,14 +778,14 @@ describe('GET /api/auth/captcha-config（088 人机验证）', () => {
 });
 
 describe('角色权限写路径（T-A6）', () => {
-  test('GET /roles 返回 4 角色（含权限集合与人数），GET /permissions 返回 31 项目录（RB-06/RB-11 扩充 + 065/AN-04 release 键）', async () => {
+  test('GET /roles 返回 4 角色（含权限集合与人数），GET /permissions 返回 32 项目录（RB-06/RB-11 扩充 + 065/AN-04 release 键 + 093 反馈键）', async () => {
     const roles = expectOk(await get<Role[]>('/api/admin/roles')).data;
     expect(roles).toHaveLength(4);
     const superAdmin = roles.find((r) => r.roleKey === 'super_admin');
-    expect(superAdmin?.permissions.length).toBe(31);
+    expect(superAdmin?.permissions.length).toBe(32);
 
     const permissions = expectOk(await get<Permission[]>('/api/admin/permissions')).data;
-    expect(permissions).toHaveLength(31);
+    expect(permissions).toHaveLength(32);
 
     // RB-06：读侧 view 键 7 项 + admin.ops.view 均在目录内
     const permKeys = permissions.map((p) => p.permKey);
@@ -800,6 +802,11 @@ describe('角色权限写路径（T-A6）', () => {
       ]),
     );
     expect(permissions.find((p) => p.permKey === 'admin.ops.view')?.superAdminOnly).toBe(true);
+    // 093：反馈工单只读权限（授予 super_admin 与 admin）
+    expect(permissions.find((p) => p.permKey === 'admin.feedback.view')).toMatchObject({
+      name: '查看用户反馈工单',
+      category: 'operations',
+    });
 
     // RB-11：AI 组 9 键，category='ai' 且均非 superAdminOnly
     const aiPerms = permissions.filter((p) => p.category === 'ai');
@@ -823,6 +830,7 @@ describe('角色权限写路径（T-A6）', () => {
     const adminRole = roles.find((r) => r.roleKey === 'admin');
     expect(adminRole?.permissions).toContain('admin.devices.view');
     expect(adminRole?.permissions).toContain('ai.manage_devices');
+    expect(adminRole?.permissions).toContain('admin.feedback.view');
     expect(adminRole?.permissions).not.toContain('admin.ops.view');
     expect(adminRole?.permissions.filter((k) => k.startsWith('ai.'))).toEqual(['ai.manage_devices']);
   });
@@ -1441,5 +1449,81 @@ describe('补录开票信息（GET / PATCH /api/admin/orders/:orderNo/invoice）
           .status,
       ).toBe(404);
     }
+  });
+});
+
+describe('GET /api/admin/feedback（反馈工单只读列表契约）', () => {
+  interface FeedbackPage {
+    items: FeedbackItem[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }
+
+  test('默认分页返回契约壳 { items, total, page, pageSize }，字段齐全', async () => {
+    const resp = await get<FeedbackPage>('/api/admin/feedback');
+    expect(resp.status).toBe(200);
+    const { data } = expectOk(resp);
+    expect(data.total).toBe(mockFeedbackTickets.length);
+    expect(data.page).toBe(1);
+    expect(data.pageSize).toBe(20);
+    expect(data.items).toHaveLength(mockFeedbackTickets.length);
+    expect(data.items[0]?.id).toBe(mockFeedbackTickets[0]?.id);
+
+    const sample = data.items[0]!;
+    for (const key of [
+      'id',
+      'title',
+      'category',
+      'content',
+      'contact',
+      'appVersion',
+      'platform',
+      'status',
+      'emailSent',
+      'emailError',
+      'githubIssueNumber',
+      'githubIssueUrl',
+      'githubSyncError',
+      'githubSyncedAt',
+      'createdAt',
+      'userId',
+      'userEmail',
+      'userNickname',
+    ] as const) {
+      expect(sample).toHaveProperty(key);
+    }
+  });
+
+  test('status / category 过滤生效，all 视为不过滤', async () => {
+    const open = expectOk(await get<FeedbackPage>('/api/admin/feedback?status=open')).data;
+    expect(open.total).toBeGreaterThan(0);
+    for (const item of open.items) expect(item.status).toBe('open');
+    expect(open.total).toBe(mockFeedbackTickets.filter((t) => t.status === 'open').length);
+
+    const bugs = expectOk(await get<FeedbackPage>('/api/admin/feedback?category=bug')).data;
+    expect(bugs.total).toBeGreaterThan(0);
+    for (const item of bugs.items) expect(item.category).toBe('bug');
+
+    const all = expectOk(
+      await get<FeedbackPage>('/api/admin/feedback?status=all&category=all'),
+    ).data;
+    expect(all.total).toBe(mockFeedbackTickets.length);
+  });
+
+  test('分页参数生效：page/pageSize 切片且 total 为过滤后总数', async () => {
+    const first = expectOk(
+      await get<FeedbackPage>('/api/admin/feedback?page=1&pageSize=2'),
+    ).data;
+    expect(first.items).toHaveLength(2);
+    expect(first.page).toBe(1);
+    expect(first.pageSize).toBe(2);
+    expect(first.total).toBe(mockFeedbackTickets.length);
+
+    const second = expectOk(
+      await get<FeedbackPage>('/api/admin/feedback?page=2&pageSize=2'),
+    ).data;
+    expect(second.items).toHaveLength(2);
+    expect(second.items[0]?.id).toBe(mockFeedbackTickets[2]?.id);
   });
 });

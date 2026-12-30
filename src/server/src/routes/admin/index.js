@@ -49,6 +49,8 @@ import sessionsAdminRoutes from './sessions.js';
 import aiProvidersAdminRoutes from './aiProviders.js';
 // AN-04：版本发布管理（admin.release.manage，065 迁移仅授 super_admin）
 import releasesAdminRoutes from './releases.js';
+// T1：用户反馈工单列表（admin.feedback.view，093 迁移授予 super_admin / admin）
+import feedbackAdminRoutes from './feedback.js';
 
 const adminRouter = Router();
 
@@ -217,6 +219,10 @@ adminRouter.use('/ai-providers', aiProvidersAdminRoutes);
 // 权限：全部端点 requirePerm('admin.release.manage')（列表/新建/编辑/发布撤回/删除）。
 // 消费方：routes/app.js 公开端点（/version、/update.json、/updates/latest）。
 adminRouter.use('/releases', releasesAdminRoutes);
+
+// ---- T1：用户反馈工单列表（admin.feedback.view，093 迁移授予 super_admin / admin）----
+// 权限：GET /api/admin/feedback → requirePerm('admin.feedback.view')（只读分页 + status/category 过滤）。
+adminRouter.use('/feedback', feedbackAdminRoutes);
 
 // ---- RB-08：慢查询归位 RBAC（原游离端点在 src/index.js 用 users.is_admin 判权，已删除）----
 // 权限：admin.audit.view（慢查询属数据库运维观测，与审计同受众）

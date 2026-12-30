@@ -243,9 +243,9 @@ describe('GET /api/admin/subscriptions/stats + 赠期', () => {
   });
 
   test('赠期成功：套餐/周期/状态落账 + 同步用户摘要 + 写审计 admin.subscriptions.grant（敏感）', async () => {
-    // 选现周期止远在未来（2026-12-08）的订阅：base=现周期止，结果可确定性断言
+    // 选现周期止远在未来（2099-12-08）的订阅：base=现周期止，结果可确定性断言（不随真实时钟漂移）
     const target = mockSubscriptions.find((s) => s.id === 'sub_03');
-    expect(target?.currentPeriodEnd).toBe('2026-12-08');
+    expect(target?.currentPeriodEnd).toBe('2099-12-08');
     const auditBefore = mockAuditLogs.length;
 
     const { data } = expectOk(
@@ -258,7 +258,7 @@ describe('GET /api/admin/subscriptions/stats + 赠期', () => {
     expect(data.planKey.toLowerCase()).toBe('enterprise');
     expect(data.status).toBe('active');
     expect(data.billingCycle).toBe('monthly');
-    expect(data.currentPeriodEnd).toBe('2027-03-08');
+    expect(data.currentPeriodEnd).toBe('2100-03-08');
     expect(mockAuditLogs.length).toBe(auditBefore + 1);
     expect(mockAuditLogs[0]?.action).toBe('admin.subscriptions.grant');
     expect(mockAuditLogs[0]?.sensitive).toBe(true);

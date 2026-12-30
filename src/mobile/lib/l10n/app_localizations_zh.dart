@@ -1432,4 +1432,221 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mediaPermissionRequired => '需要相册读取权限才能检测并同步手机截图，请前往系统设置开启';
+
+  @override
+  String get sectionAbout => '关于与反馈';
+
+  @override
+  String get feedbackEntryTitle => '意见反馈';
+
+  @override
+  String get feedbackEntryDesc => '提交建议或问题反馈';
+
+  @override
+  String get feedbackPageTitle => '意见反馈';
+
+  @override
+  String get feedbackCategoryLabel => '反馈类型';
+
+  @override
+  String get feedbackCategoryFeature => '功能建议';
+
+  @override
+  String get feedbackCategoryBug => '问题反馈';
+
+  @override
+  String get feedbackCategoryPerformance => '性能问题';
+
+  @override
+  String get feedbackCategoryUi => '界面体验';
+
+  @override
+  String get feedbackCategoryOther => '其他';
+
+  @override
+  String get feedbackTitleLabel => '标题';
+
+  @override
+  String get feedbackTitleHint => '简要描述你的反馈';
+
+  @override
+  String get feedbackContentLabel => '详细描述';
+
+  @override
+  String get feedbackContentHint => '请详细描述你遇到的问题或建议';
+
+  @override
+  String get feedbackContactLabel => '联系方式（可选）';
+
+  @override
+  String get feedbackContactHint => '邮箱或手机号，方便我们回复你';
+
+  @override
+  String get feedbackAttachmentsLabel => '图片附件（可选）';
+
+  @override
+  String get feedbackAddImages => '添加图片';
+
+  @override
+  String get feedbackAttachmentHint => '最多 5 张，单张不超过 8MB，总计不超过 20MB';
+
+  @override
+  String get feedbackRemoveAttachment => '移除';
+
+  @override
+  String get feedbackSubmit => '提交反馈';
+
+  @override
+  String get feedbackSubmitting => '提交中…';
+
+  @override
+  String get feedbackSuccessTitle => '反馈已提交';
+
+  @override
+  String get feedbackSuccessMessage => '感谢你的反馈，我们会尽快处理。';
+
+  @override
+  String get feedbackGithubSynced => '已同步到 GitHub Issue';
+
+  @override
+  String get feedbackTitleRequired => '请填写标题';
+
+  @override
+  String get feedbackContentRequired => '请填写详细描述';
+
+  @override
+  String get feedbackTitleTooLong => '标题不能超过 200 个字符';
+
+  @override
+  String get feedbackContentTooLong => '详细描述不能超过 5000 个字符';
+
+  @override
+  String get feedbackContactTooLong => '联系方式不能超过 200 个字符';
+
+  @override
+  String get feedbackMaxAttachments => '最多添加 5 张图片';
+
+  @override
+  String get feedbackAttachmentTooLarge => '单张图片不能超过 8MB';
+
+  @override
+  String get feedbackAttachmentsTotalTooLarge => '图片总大小不能超过 20MB';
+
+  @override
+  String get feedbackAttachmentUnsupported => '仅支持 PNG、JPEG、WebP 格式的图片';
+
+  @override
+  String get feedbackPickImageFailed => '选择图片失败，请重试';
+
+  @override
+  String get feedbackSubmitFailed => '提交反馈失败';
+
+  @override
+  String get checkUpdate => '检查更新';
+
+  @override
+  String get checkUpdateDesc => '查看是否有新版本';
+
+  @override
+  String currentVersionLabel(String version) {
+    return '当前版本：$version';
+  }
+
+  @override
+  String get versionUnknown => '未知';
+
+  @override
+  String get autoCheckUpdate => '自动检查更新';
+
+  @override
+  String get autoCheckUpdateDesc => '启动时自动检查新版本（每 24 小时最多一次）';
+
+  @override
+  String get updateUpToDate => '已是最新版本';
+
+  @override
+  String get updateCheckFailed => '检查更新失败';
+
+  @override
+  String get updateAvailableTitle => '发现新版本';
+
+  @override
+  String updateVersionLabel(String version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get updateNotesLabel => '更新说明';
+
+  @override
+  String get updateSizeLabel => '安装包大小';
+
+  @override
+  String get updatePubDateLabel => '发布时间';
+
+  @override
+  String get updateForceNotice => '此版本为强制更新，请安装后继续使用';
+
+  @override
+  String get updateNow => '立即更新';
+
+  @override
+  String get updateLater => '稍后再说';
+
+  @override
+  String get updateInstallPermissionTitle => '需要安装权限';
+
+  @override
+  String get updateInstallPermissionMessage =>
+      '请在系统设置中允许 ClipSync 安装应用，返回后再次点击「立即更新」。';
+
+  @override
+  String get updateDownloadingTitle => '正在下载更新';
+
+  @override
+  String updateDownloadingPercent(int percent) {
+    return '下载中 $percent%';
+  }
+
+  @override
+  String get updateDownloadPreparing => '准备下载…';
+
+  @override
+  String get updateDownloadLaunched => '已打开系统安装界面，请按提示完成安装';
+
+  @override
+  String get updateDownloadFailed => '下载更新失败';
+
+  @override
+  String get updateNativeUnavailable => '当前设备不支持应用内更新';
+
+  @override
+  String get updateErrorSignatureMismatch => '安装包签名与当前应用不一致';
+
+  @override
+  String get updateErrorChecksumMismatch => '安装包校验失败，请重试';
+
+  @override
+  String get updateErrorSizeMismatch => '安装包大小校验失败，请重试';
+
+  @override
+  String get updateErrorInsufficientSpace => '存储空间不足，请清理后重试';
+
+  @override
+  String get updateErrorHttpsRequired => '仅支持 HTTPS 下载地址';
+
+  @override
+  String get updateErrorPermission => '未获得安装权限';
+
+  @override
+  String get updateErrorDownload => '下载失败，请检查网络后重试';
+
+  @override
+  String get updateErrorTimeout => '下载超时，请重试';
+
+  @override
+  String get updateErrorInstall => '无法拉起系统安装界面';
+
+  @override
+  String get updateErrorUnknown => '更新失败，请稍后重试';
 }

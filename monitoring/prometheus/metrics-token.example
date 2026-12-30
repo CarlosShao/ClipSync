@@ -1,0 +1,9 @@
+# ClipSync Prometheus 指标抓取 Token 示例
+#
+# 说明：
+#   1. 本文件是占位示例，不要直接用于部署。
+#   2. 部署时把本文件复制为 monitoring/prometheus/metrics-token（或从密钥管理挂载），
+#      并把内容替换为真实 token；真实文件已被 .gitignore 忽略，禁止提交真实值到仓库。
+#   3. monitoring/prometheus/metrics-token 的内容必须与服务端环境变量 METRICS_TOKEN 完全一致
+#      （文件只写一行 token，不要加引号、注释或多余空白）。
+clipsync-metrics-token-replace-me

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  T7：应用内更新 APK 的 FileProvider 路径配置。
+  - external-files-path：getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)，
+    即 getExternalFilesDir(null)/Download/，正常下载目录。
+  - cache-path：getExternalFilesDir 不可用时回退到 context.cacheDir 的下载目录。
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="updater_downloads" path="Download/"/>
+    <cache-path name="updater_cache" path="."/>
+</paths>

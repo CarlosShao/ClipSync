@@ -47,9 +47,10 @@ interface ReleaseFormValues {
   rollout_percent: number | null;
 }
 
-/** platforms 编辑区固定提示：键名与 Tauri updater target 一致 */
+/** platforms 编辑区固定提示：桌面端键名与 Tauri updater target 一致；Android 走独立条目 */
 const PLATFORMS_HINT =
-  '键名为 Tauri updater target（如 windows-x86_64 / darwin-aarch64 / linux-x86_64），值为 { "url": "下载地址", "signature": "签名(可选)" }';
+  '桌面端：键名为 Tauri updater target（如 windows-x86_64 / darwin-aarch64 / linux-x86_64），值为 { "url": "下载地址", "signature": "签名(可选)" }；\n' +
+  'Android：键名为 android，值为 { "url": "APK 下载地址", "versionCode": 正整数, "size": 正整数（字节）, "sha256": "64 位 hex", "signingCertSha256": "64 位 hex" }（versionCode/size 须为正整数，sha256/signingCertSha256 须为 64 位十六进制，由服务端校验）';
 
 const columns: ColumnsType<AppRelease> = [
   {
@@ -365,7 +366,12 @@ export default function ReleasesPage() {
           >
             <Input.TextArea rows={5} style={{ fontFamily: 'monospace' }} />
           </Form.Item>
-          <Alert type="info" showIcon message={PLATFORMS_HINT} style={{ marginBottom: 16 }} />
+          <Alert
+            type="info"
+            showIcon
+            message={PLATFORMS_HINT}
+            style={{ marginBottom: 16, whiteSpace: 'pre-line' }}
+          />
           <Form.Item name="force_update" label="是否强制更新" valuePropName="checked">
             <Switch checkedChildren="强制" unCheckedChildren="可选" />
           </Form.Item>

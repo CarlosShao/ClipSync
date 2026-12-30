@@ -4,6 +4,7 @@ import compression from 'compression';
 import { createServer } from 'http';
 import cluster from 'cluster';
 import { cpus } from 'os';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import Redis from 'redis';
@@ -184,6 +185,15 @@ const captureRawBody = (req, _res, buf) => {
   }
 };
 
+// 应用内反馈支持最多 20MB 附件（base64 后约 27MB），全局 10MB 上限会先 413。
+// 在全局解析器之前为 /api/feedback 单独放宽上限（express.json 对已解析的 req._body 自动跳过）。
+app.use(
+  '/api/feedback',
+  express.json({
+    limit: process.env.FEEDBACK_JSON_BODY_LIMIT || '32mb',
+    verify: captureRawBody,
+  })
+);
 app.use(express.json({ limit: config.jsonBodyLimit, verify: captureRawBody }));
 app.use(express.urlencoded({ extended: false, limit: config.jsonBodyLimit, verify: captureRawBody }));
 
@@ -269,6 +279,11 @@ app.use(compression({
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// 启动日志与 banner 的版本号统一取自 package.json，避免两处硬编码漂移
+const { version: SERVER_VERSION } = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')
+);
+
 // ============================================
 // Static Files (Terms of Service, Privacy Policy)
 // ============================================
@@ -332,7 +347,7 @@ app.get('/api/ready', async (req, res) => {
   try {
     const fs = await import('fs/promises');
     // CO-01: config.upload.dir 在任何环境配置中都未定义（config.upload.dir === undefined），
-    // fs.access(undefined) 会抛 TypeError 导致 /api/ready 恒 503，此处加兜底（对齐 routes/health.js:73 写法）
+    // fs.access(undefined) 会抛 TypeError 导致 /api/ready 恒 503，此处加兜底
     await fs.access(config.upload.dir || './uploads', fs.constants.W_OK);
     checks.filesystem = true;
     details.filesystem = 'writable';
@@ -453,13 +468,22 @@ app.use('/api/versions', authenticateToken, apiLimiter, csrfProtection, subscrip
 app.use('/api/app', apiLimiter, appRoutes);
 
 // 会话管理路由
-app.use('/api/sessions', authenticateToken, sessionRoutes);
+app.use('/api/sessions', authenticateToken, apiLimiter, csrfProtection, sessionRoutes);
 
 // 通知偏好路由
-app.use('/api/notifications', authenticateToken, notificationRoutes);
+app.use('/api/notifications', authenticateToken, apiLimiter, csrfProtection, notificationRoutes);
 
 // 订阅管理路由
-app.use('/api/subscriptions', apiLimiter, subscriptionRoutes);
+// GET /plans 是公开目录（匿名可读），其余端点路由内部已逐条挂 authenticateToken；
+// 这里在挂载层为「非公开端点」补齐认证，保证 csrfProtection 位于 authenticateToken 之后，
+// 同时不误伤匿名 GET /plans。
+const subscriptionsAuth = (req, res, next) => {
+  const isPublicPlans =
+    (req.method === 'GET' || req.method === 'HEAD') && /^\/plans\/?$/.test(req.path);
+  if (isPublicPlans) return next();
+  return authenticateToken(req, res, next);
+};
+app.use('/api/subscriptions', apiLimiter, subscriptionsAuth, csrfProtection, subscriptionRoutes);
 
 // ============================================
 // 支付渠道回调（必须在任何认证中间件之前挂载）
@@ -482,7 +506,7 @@ app.use('/api/payments', apiLimiter, authenticateToken, csrfProtection, paymentR
 
 // 发票管理路由
 app.use('/api/invoices', apiLimiter, authenticateToken, csrfProtection, invoiceRoutes);
-app.use('/api/surveys', apiLimiter, authenticateToken, surveyRoutes);
+app.use('/api/surveys', apiLimiter, authenticateToken, csrfProtection, surveyRoutes);
 
 // 应用内反馈工单（桌面端「设置 → 关于 ClipSync → 发送反馈」）：中间件组合与
 // /api/ai/settings 对齐（authenticateToken + apiLimiter + 真 CSRF）；路由内部另挂
@@ -731,7 +755,7 @@ if (!isClusteredPrimary) {
 
       server.listen(config.port, config.host, () => {
     logger.info('ClipSync Server started', {
-      version: '0.3.0',
+      version: SERVER_VERSION,
       host: config.host,
       port: config.port,
       env: config.nodeEnv,
@@ -740,7 +764,7 @@ if (!isClusteredPrimary) {
 
     logger.info(`
   ╔══════════════════════════════════════════╗
-  ║          ClipSync Server v0.1.0          ║
+  ║          ClipSync Server v${SERVER_VERSION}          ║
   ╠══════════════════════════════════════════╣
   ║  HTTP:  http://${config.host}:${config.port}          ║
   ║  WS:    ws://${config.host}:${config.port}/ws          ║

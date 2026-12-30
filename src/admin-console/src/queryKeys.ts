@@ -1,6 +1,7 @@
 import type {
   AdminSessionListParams,
   AuditLogListParams,
+  FeedbackListParams,
   OrderListParams,
   UserListParams,
 } from '@/api/types';
@@ -18,6 +19,9 @@ export const queryKeys = {
   orders: (params: OrderListParams) => ['orders', params] as const,
 
   auditLogs: (params: AuditLogListParams) => ['audit-logs', params] as const,
+
+  // 用户反馈工单（只读列表，admin.feedback.view）
+  feedback: (params: FeedbackListParams) => ['feedback', params] as const,
 
   // AN-12：管理员会话（安全策略）
   adminSessions: (params: AdminSessionListParams) => ['admin-sessions', params] as const,

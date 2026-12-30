@@ -84,9 +84,13 @@ function validateNotes(value) {
   return { ok: true, value };
 }
 
+const HEX64_RE = /^[0-9a-f]{64}$/i;
+
 /**
  * platforms JSONB 校验：接受对象或 JSON 字符串。
  * 结构 { "<target>": { url, signature? } }；每个 url 必须是 http(s) 绝对地址。
+ * 当存在 android 键时额外校验移动端更新必需字段：
+ * versionCode（正整数）、size（正整数）、sha256（64 位 hex）、signingCertSha256（64 位 hex）。
  */
 function validatePlatforms(value) {
   let candidate = value;
@@ -106,6 +110,26 @@ function validatePlatforms(value) {
     }
     if (typeof entry.url !== 'string' || !/^https?:\/\//.test(entry.url)) {
       return { ok: false, message: `platforms.${target}.url 必须是 http(s) 地址` };
+    }
+    if (target === 'android') {
+      if (!Number.isInteger(entry.versionCode) || entry.versionCode <= 0) {
+        return { ok: false, message: 'platforms.android.versionCode 必须是正整数' };
+      }
+      if (!Number.isInteger(entry.size) || entry.size <= 0) {
+        return { ok: false, message: 'platforms.android.size 必须是正整数' };
+      }
+      if (typeof entry.sha256 !== 'string' || !HEX64_RE.test(entry.sha256)) {
+        return { ok: false, message: 'platforms.android.sha256 必须是 64 位十六进制字符串' };
+      }
+      if (
+        typeof entry.signingCertSha256 !== 'string' ||
+        !HEX64_RE.test(entry.signingCertSha256)
+      ) {
+        return {
+          ok: false,
+          message: 'platforms.android.signingCertSha256 必须是 64 位十六进制字符串',
+        };
+      }
     }
   }
   return { ok: true, value: candidate };

@@ -332,6 +332,96 @@ router.get('/updates/latest', async (req, res) => {
   }
 });
 
+/** 校验 platforms.android 条目是否完整合法（缺字段/类型不符一律视为无产物） */
+function isValidAndroidArtifact(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (typeof entry.url !== 'string' || !/^https?:\/\//.test(entry.url)) return false;
+  if (!Number.isInteger(entry.versionCode) || entry.versionCode <= 0) return false;
+  if (!Number.isInteger(entry.size) || entry.size <= 0) return false;
+  if (typeof entry.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(entry.sha256)) return false;
+  if (
+    typeof entry.signingCertSha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/i.test(entry.signingCertSha256)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+// GET /api/app/updates/android — 移动端应用内更新检查（公开只读）。
+// 查询参数：versionCode（必填，非负整数；缺失/非法 400）、abi（可选，记录用）、
+//           cid（可选：灰度分桶 id；缺省用 req.ip，分桶逻辑与 /updates/latest 完全一致）。
+// 有更新 → 200 { versionName, versionCode, notes, pubDate, forceUpdate, apk: {...} }；
+// 无更新（未发布 / 无合法 android 产物 / 版本不高于当前 / 灰度未命中）→ 204 No Content。
+router.get('/updates/android', async (req, res) => {
+  // 参数校验必须先于查询与降级逻辑：参数错误固定 400，不被异常降级吞成 204
+  const rawVersionCode = req.query.versionCode;
+  if (
+    typeof rawVersionCode !== 'string' ||
+    !/^\d+$/.test(rawVersionCode) ||
+    !Number.isSafeInteger(Number(rawVersionCode))
+  ) {
+    return res.status(400).json({ error: 'versionCode is required' });
+  }
+  const currentVersionCode = Number(rawVersionCode);
+  const abi = typeof req.query.abi === 'string' ? req.query.abi : undefined;
+  const cid = typeof req.query.cid === 'string' && req.query.cid ? req.query.cid : '';
+
+  try {
+    const release = await getLatestPublishedRelease();
+    if (!release) {
+      return res.status(204).end();
+    }
+
+    const android = release.platforms?.android;
+    if (!isValidAndroidArtifact(android)) {
+      return res.status(204).end();
+    }
+
+    // 仅当已发布版本的 versionCode 严格大于客户端当前 versionCode 才下发
+    if (android.versionCode <= currentVersionCode) {
+      return res.status(204).end();
+    }
+
+    // 灰度分桶：sha1(cid|ip:version) 前 8 位 hex % 100 < rollout_percent；同桶稳定
+    const bucket = cid || req.ip || 'unknown';
+    const hash = crypto.createHash('sha1').update(`${bucket}:${release.version}`).digest('hex');
+    const bucketPct = parseInt(hash.slice(0, 8), 16) % 100;
+    if (bucketPct >= release.rollout_percent) {
+      return res.status(204).end();
+    }
+
+    const pubDate =
+      release.published_at?.toISOString?.() ??
+      release.release_date?.toISOString?.() ??
+      new Date().toISOString();
+
+    logger.debug('[app/updates/android] update available', {
+      versionCode: currentVersionCode,
+      version: release.version,
+      abi,
+    });
+
+    return res.json({
+      versionName: release.version,
+      versionCode: android.versionCode,
+      notes: release.notes || '',
+      pubDate,
+      forceUpdate: Boolean(release.force_update),
+      apk: {
+        url: android.url,
+        size: android.size,
+        sha256: android.sha256,
+        signingCertSha256: android.signingCertSha256,
+      },
+    });
+  } catch (err) {
+    logger.error('[app/updates/android] failed', { error: err.message });
+    // 更新检查故障时按"无更新"降级，与 /updates/latest 保持一致
+    return res.status(204).end();
+  }
+});
+
 // GET /api/app/update.json - 旧版静态格式更新元数据（AN-04：去硬编码，读库降级兼容）
 // 新桌面端已切到 /updates/latest；此端点为存量客户端兼容保留，无发布记录时维持旧行为。
 router.get('/update.json', async (req, res) => {

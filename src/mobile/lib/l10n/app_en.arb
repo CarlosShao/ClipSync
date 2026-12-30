@@ -750,5 +750,96 @@
   "sectionActiveSessions": "Active Sessions",
   "autoSyncScreenshotsTitle": "Auto-sync Phone Screenshots",
   "autoSyncScreenshotsDesc": "Automatically sync screenshots taken on phone to PC and other devices",
-  "mediaPermissionRequired": "Media permission required to detect and sync screenshots. Please enable it in system settings."
+  "mediaPermissionRequired": "Media permission required to detect and sync screenshots. Please enable it in system settings.",
+  "sectionAbout": "About & Feedback",
+  "feedbackEntryTitle": "Feedback",
+  "feedbackEntryDesc": "Share suggestions or report an issue",
+  "feedbackPageTitle": "Feedback",
+  "feedbackCategoryLabel": "Category",
+  "feedbackCategoryFeature": "Feature",
+  "feedbackCategoryBug": "Bug",
+  "feedbackCategoryPerformance": "Performance",
+  "feedbackCategoryUi": "UI / UX",
+  "feedbackCategoryOther": "Other",
+  "feedbackTitleLabel": "Title",
+  "feedbackTitleHint": "Briefly describe your feedback",
+  "feedbackContentLabel": "Details",
+  "feedbackContentHint": "Describe the issue or suggestion in detail",
+  "feedbackContactLabel": "Contact (optional)",
+  "feedbackContactHint": "Email or phone number so we can follow up",
+  "feedbackAttachmentsLabel": "Images (optional)",
+  "feedbackAddImages": "Add images",
+  "feedbackAttachmentHint": "Up to 5 images, max 8MB each and 20MB total",
+  "feedbackRemoveAttachment": "Remove",
+  "feedbackSubmit": "Submit",
+  "feedbackSubmitting": "Submitting…",
+  "feedbackSuccessTitle": "Feedback submitted",
+  "feedbackSuccessMessage": "Thanks for your feedback. We will review it as soon as possible.",
+  "feedbackGithubSynced": "Synced to a GitHub Issue",
+  "feedbackTitleRequired": "Please enter a title",
+  "feedbackContentRequired": "Please enter details",
+  "feedbackTitleTooLong": "Title must be at most 200 characters",
+  "feedbackContentTooLong": "Details must be at most 5000 characters",
+  "feedbackContactTooLong": "Contact must be at most 200 characters",
+  "feedbackMaxAttachments": "You can attach up to 5 images",
+  "feedbackAttachmentTooLarge": "Each image must be 8MB or smaller",
+  "feedbackAttachmentsTotalTooLarge": "Total attachment size must be 20MB or smaller",
+  "feedbackAttachmentUnsupported": "Only PNG, JPEG and WebP images are supported",
+  "feedbackPickImageFailed": "Failed to pick images, please try again",
+  "feedbackSubmitFailed": "Failed to submit feedback",
+  "checkUpdate": "Check for updates",
+  "checkUpdateDesc": "See if a new version is available",
+  "currentVersionLabel": "Current version: {version}",
+  "@currentVersionLabel": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "versionUnknown": "Unknown",
+  "autoCheckUpdate": "Auto-check for updates",
+  "autoCheckUpdateDesc": "Check for a new version on startup (at most once every 24 hours)",
+  "updateUpToDate": "You are on the latest version",
+  "updateCheckFailed": "Failed to check for updates",
+  "updateAvailableTitle": "Update available",
+  "updateVersionLabel": "Version {version}",
+  "@updateVersionLabel": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateNotesLabel": "What's new",
+  "updateSizeLabel": "Package size",
+  "updatePubDateLabel": "Release date",
+  "updateForceNotice": "This is a required update. Please install it to continue.",
+  "updateNow": "Update now",
+  "updateLater": "Later",
+  "updateInstallPermissionTitle": "Install permission required",
+  "updateInstallPermissionMessage": "Allow ClipSync to install apps in system settings, then come back and tap \"Update now\" again.",
+  "updateDownloadingTitle": "Downloading update",
+  "updateDownloadingPercent": "Downloading {percent}%",
+  "@updateDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "updateDownloadPreparing": "Preparing download…",
+  "updateDownloadLaunched": "System installer opened. Follow the prompts to finish installing.",
+  "updateDownloadFailed": "Failed to download update",
+  "updateNativeUnavailable": "In-app updates are not supported on this device",
+  "updateErrorSignatureMismatch": "Package signature does not match the current app",
+  "updateErrorChecksumMismatch": "Package verification failed, please retry",
+  "updateErrorSizeMismatch": "Package size verification failed, please retry",
+  "updateErrorInsufficientSpace": "Insufficient storage space, please free up space and retry",
+  "updateErrorHttpsRequired": "Only HTTPS download URLs are supported",
+  "updateErrorPermission": "Install permission not granted",
+  "updateErrorDownload": "Download failed. Check your connection and retry.",
+  "updateErrorTimeout": "Download timed out, please retry",
+  "updateErrorInstall": "Unable to open the system installer",
+  "updateErrorUnknown": "Update failed, please try again later"
 }
