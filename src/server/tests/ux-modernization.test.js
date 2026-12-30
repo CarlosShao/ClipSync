@@ -465,3 +465,21 @@ describe('094 SQL migration contract', () => {
     expect(migrateJs).toContain('const version = file;');
   });
 });
+
+describe('derived thumbnail cache pruning', () => {
+  it('only evicts derived thumb_w files by age and count, never legacy thumbnails', async () => {
+    const { selectDerivedThumbsToEvict } = await import('../src/utils/mediaPreview.js');
+    const now = Date.now();
+    const entries = [
+      { name: 'thumb_abc123.jpg', mtimeMs: now - 30 * 24 * 3600 * 1000 },
+      { name: `thumb_w128_${'a'.repeat(24)}.webp`, mtimeMs: now - 8 * 24 * 3600 * 1000 },
+      { name: `thumb_w64_${'b'.repeat(24)}.webp`, mtimeMs: now - 1000 },
+      { name: `thumb_w64_${'c'.repeat(24)}.webp`, mtimeMs: now - 200 },
+    ];
+    const victims = selectDerivedThumbsToEvict(entries, now, { maxFiles: 1 });
+    expect(victims).toHaveLength(2);
+    expect(victims).toContain(`thumb_w128_${'a'.repeat(24)}.webp`);
+    expect(victims).toContain(`thumb_w64_${'b'.repeat(24)}.webp`);
+    expect(victims).not.toContain('thumb_abc123.jpg');
+  });
+});

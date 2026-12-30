@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 export const DEFAULT_PREVIEW_WIDTH = 600;
 export const ALLOWED_PREVIEW_WIDTHS = Object.freeze([64, 128, 256, 600]);
@@ -59,4 +61,45 @@ export function ifNoneMatchMatches(headerValue, etag) {
   const normalize = (v) => v.trim().replace(/^W\//, '');
   const target = normalize(etag);
   return headerValue.split(',').some((part) => normalize(part) === target || part.trim() === '*');
+}
+
+const DERIVED_THUMB_RE = /^thumb_w\d+_[a-f0-9]{24}\.webp$/;
+
+/**
+ * Pure selection of derived preview cache entries to evict: only our exact
+ * `thumb_w<width>_<24 hex>.webp` pattern is eligible (legacy `thumb_*.jpg` are never touched).
+ */
+export function selectDerivedThumbsToEvict(entries, now = Date.now(), { maxAgeMs = 7 * 24 * 3600 * 1000, maxFiles = 2000 } = {}) {
+  const derived = entries.filter((e) => e && DERIVED_THUMB_RE.test(String(e.name)));
+  const staleNames = derived.filter((e) => now - Number(e.mtimeMs || 0) > maxAgeMs).map((e) => e.name);
+  const staleSet = new Set(staleNames);
+  const survivors = derived
+    .filter((e) => !staleSet.has(e.name))
+    .sort((a, b) => Number(a.mtimeMs || 0) - Number(b.mtimeMs || 0));
+  if (survivors.length > maxFiles) {
+    for (const e of survivors.slice(0, survivors.length - maxFiles)) staleSet.add(e.name);
+  }
+  return [...staleSet];
+}
+
+export async function pruneDerivedPreviewCache(dir, options = {}) {
+  let names;
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return 0;
+  }
+  const entries = [];
+  for (const name of names) {
+    if (!DERIVED_THUMB_RE.test(name)) continue;
+    try {
+      const st = await fs.stat(path.join(dir, name));
+      if (st.isFile()) entries.push({ name, mtimeMs: st.mtimeMs });
+    } catch {
+      // file removed concurrently — ignore
+    }
+  }
+  const victims = selectDerivedThumbsToEvict(entries, Date.now(), options);
+  await Promise.all(victims.map((name) => fs.unlink(path.join(dir, name)).catch(() => {})));
+  return victims.length;
 }

@@ -20,8 +20,19 @@ import {
   buildThumbCacheFilename,
   buildPreviewETag,
   ifNoneMatchMatches,
+  pruneDerivedPreviewCache,
   PREVIEW_CACHE_CONTROL,
 } from '../utils/mediaPreview.js';
+
+let lastDerivedThumbPruneAt = 0;
+function scheduleDerivedThumbPrune() {
+  const now = Date.now();
+  if (now - lastDerivedThumbPruneAt < 30 * 60 * 1000) return;
+  lastDerivedThumbPruneAt = now;
+  void pruneDerivedPreviewCache(path.join(IMAGE_DIR, 'thumbnails')).catch((err) => {
+    logger.warn('Derived thumbnail cleanup failed', { error: err.message });
+  });
+}
 // archiver@8 为纯 ESM 包：v7 的默认导出工厂函数已移除，改用命名导出类；
 // 核心流式 API（file/abort/finalize/pipe/'error' 事件）与 v7 一致。
 // H2 修复：不再顶层 import——改为 zip 打包分支内动态 import()，消除模块加载期
@@ -880,6 +891,7 @@ async function statRegularFile(filePath) {
 
 // GET /api/media/:id/preview?w=64|128|256|600 (or 32..600) - Get image thumbnail
 router.get('/:id/preview', apiLimiter, async (req, res) => {
+  scheduleDerivedThumbPrune();
   try {
     const { id } = req.params;
     if (!isValidUUID(id)) {
