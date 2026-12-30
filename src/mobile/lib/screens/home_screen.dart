@@ -19,6 +19,7 @@ import "package:clipsync_mobile/screens/devices/sessions_section.dart";
 import "package:clipsync_mobile/screens/favorites/favorites_screen.dart";
 import "package:clipsync_mobile/services/app_exception.dart";
 import "package:clipsync_mobile/theme/app_theme.dart";
+import "package:clipsync_mobile/utils/animations.dart";
 import "package:clipsync_mobile/utils/performance.dart";
 import "package:clipsync_mobile/widgets/common/empty_state.dart";
 import "package:clipsync_mobile/widgets/common/error_state.dart";
@@ -56,16 +57,6 @@ class _HomeScreenState extends State<HomeScreen> {
   /// tab 下标（0=剪贴板 / 1=收藏 / 2=设备 / 3=设置，与 NavigationBar
   /// destinations 及路由分支顺序一一对应）
   static const int _tabDevices = 2;
-  static const int _tabSettings = 3;
-
-  /// AppBar 标题的 l10n key（顺序与 tab 索引对应，build 期经 l10n 求值，
-  /// 语言切换即时生效）
-  static const List<String> _tabTitleKeys = <String>[
-    'tabClipboard',
-    'tabFavorites',
-    'tabDevices',
-    'tabSettings',
-  ];
 
   List<String> _tabTitles(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -179,13 +170,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return PerformanceMonitor(
       name: 'HomeScreen',
       child: Scaffold(
-        // 设置 tab 的内容自带 Scaffold + AppBar，shell 侧不再叠加标题栏
-        appBar:
-            currentIndex == _tabSettings ? null : _buildAppBar(currentIndex, tabTitles),
+        // 所有 tab 统一使用 shell AppBar（SettingsScreen 内嵌时关闭自带 AppBar）
+        appBar: _buildAppBar(currentIndex, tabTitles),
         body: Column(
           children: <Widget>[
             if (maintenanceOn) _buildMaintenanceBanner(context),
-            Expanded(child: widget.navigationShell),
+            Expanded(
+              child: _BranchTransitionContainer(
+                branchIndex: currentIndex,
+                child: widget.navigationShell,
+              ),
+            ),
           ],
         ),
         bottomNavigationBar: NavigationBar(
@@ -255,8 +250,29 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 简洁标题栏：标题随 tab 切换；设备 tab 保留旧版刷新操作。
   PreferredSizeWidget _buildAppBar(int index, List<String> tabTitles) {
     final l10n = AppLocalizations.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AppBar(
-      title: Text(tabTitles[index]),
+      title: AnimatedSwitcher(
+        duration: reduceMotion ? Duration.zero : AppMotionV2.normal,
+        switchInCurve: AppMotionV2.emphasized,
+        switchOutCurve: AppMotionV2.accelerateE,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: reduceMotion
+                ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
+                : Tween<Offset>(
+                    begin: const Offset(0, 0.2),
+                    end: Offset.zero,
+                  ).animate(animation),
+            child: child,
+          ),
+        ),
+        child: Text(
+          tabTitles[index],
+          key: ValueKey<int>(index),
+        ),
+      ),
       actions: index == _tabDevices
           ? <Widget>[
               IconButton(
@@ -266,6 +282,66 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ]
           : null,
+    );
+  }
+}
+
+/// 底部分支外层轻量过渡：不替换 key、不销毁 IndexedStack 分支树，仅对
+/// 当前视图容器播放 200ms fade + 微小位移。重复点击同一 tab 不播动画。
+class _BranchTransitionContainer extends StatefulWidget {
+  const _BranchTransitionContainer({
+    required this.branchIndex,
+    required this.child,
+  });
+
+  final int branchIndex;
+  final Widget child;
+
+  @override
+  State<_BranchTransitionContainer> createState() =>
+      _BranchTransitionContainerState();
+}
+
+class _BranchTransitionContainerState
+    extends State<_BranchTransitionContainer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: AppMotion.tabSwitch,
+  );
+
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _controller,
+    curve: AppMotionV2.emphasized,
+  );
+
+  @override
+  void didUpdateWidget(_BranchTransitionContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.branchIndex != oldWidget.branchIndex &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.65, end: 1.0).animate(_fade),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.015, 0),
+          end: Offset.zero,
+        ).animate(_fade),
+        child: widget.child,
+      ),
     );
   }
 }
@@ -296,41 +372,15 @@ class _DevicesTabState extends State<DevicesTab> {
   final ScrollController _scrollController = ScrollController();
 
   @override
-  void initState() {
-    super.initState();
-    // 滚动近底部时触发拉取（旧版 load-more 逻辑保留）
-    _scrollController.addListener(_onScroll);
-  }
-
-  @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 200) {
-      _loadMoreDevices();
-    }
   }
 
   Future<void> _refreshDevices() async {
     final String? token = context.read<AuthProvider>().token;
     if (token != null) {
       await context.read<DeviceProvider>().loadDevices(token, forceRefresh: true);
-    }
-  }
-
-  void _loadMoreDevices() {
-    final auth = context.read<AuthProvider>();
-    final token = auth.token;
-    if (token != null) {
-      final provider = context.read<DeviceProvider>();
-      if (!provider.isLoading) {
-        provider.loadDevices(token, forceRefresh: true);
-      }
     }
   }
 

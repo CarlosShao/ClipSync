@@ -23,6 +23,7 @@ import '../screens/shared/shared_links_screen.dart';
 import '../screens/subscription/subscription_management_screen.dart';
 import '../screens/templates/templates_screen.dart';
 import '../theme/tokens_v2.dart';
+import '../utils/animations.dart';
 import 'route_guard.dart';
 
 /// 路由路径常量
@@ -372,8 +373,8 @@ GoRouter createAppRouter({
             routes: [
               GoRoute(
                 path: AppRoutes.homeSettings,
-                builder: (context, state) =>
-                    const BackExitGuard(child: SettingsScreen()),
+                builder: (context, state) => const BackExitGuard(
+                    child: SettingsScreen(showAppBar: false)),
               ),
             ],
           ),
@@ -383,7 +384,8 @@ GoRouter createAppRouter({
   );
 }
 
-/// Obsidian v2 容器变换与物理位移动效页面（450ms morph emphasized）。
+/// Obsidian v2 页面过渡：260ms 入 / 200ms 出，0.04 水平位移 + 淡入；
+/// reduced motion（disableAnimations）降级为纯 FadeTransition。
 Page<dynamic> buildObsidianTransitionPage({
   required LocalKey key,
   required Widget child,
@@ -391,29 +393,16 @@ Page<dynamic> buildObsidianTransitionPage({
   return CustomTransitionPage<void>(
     key: key,
     child: child,
-    transitionDuration: AppMotionV2.morph,
-    reverseTransitionDuration: AppMotionV2.slow,
+    transitionDuration: AppMotion.routeEnter,
+    reverseTransitionDuration: AppMotion.routeExit,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curvedAnimation = CurvedAnimation(
-        parent: animation,
-        curve: AppMotionV2.emphasized,
-        reverseCurve: AppMotionV2.accelerateE,
-      );
-      final offsetAnimation = Tween<Offset>(
-        begin: const Offset(0.06, 0.0),
-        end: Offset.zero,
-      ).animate(curvedAnimation);
-      final fadeAnimation = Tween<double>(
-        begin: 0.0,
-        end: 1.0,
-      ).animate(curvedAnimation);
-
-      return SlideTransition(
-        position: offsetAnimation,
-        child: FadeTransition(
-          opacity: fadeAnimation,
-          child: child,
-        ),
+      if (MediaQuery.disableAnimationsOf(context)) {
+        return FadeTransition(opacity: animation, child: child);
+      }
+      return AppMotion.routeTransition(
+        context: context,
+        animation: animation,
+        child: child,
       );
     },
   );

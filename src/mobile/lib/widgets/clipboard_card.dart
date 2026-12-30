@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,7 +12,10 @@ import 'package:clipsync_mobile/providers/clipboard_provider.dart';
 import 'package:clipsync_mobile/services/app_exception.dart';
 import 'package:clipsync_mobile/services/server_config.dart';
 import 'package:clipsync_mobile/services/token_store.dart';
+import 'package:clipsync_mobile/screens/clipboard/item_detail_screen.dart';
 import 'package:clipsync_mobile/theme/app_theme.dart';
+import 'package:clipsync_mobile/utils/animations.dart';
+import 'package:clipsync_mobile/utils/color_format.dart';
 import 'package:clipsync_mobile/widgets/common/app_card.dart';
 import 'package:clipsync_mobile/widgets/common/device_chip.dart';
 import 'package:clipsync_mobile/widgets/common/mono_text.dart';
@@ -51,6 +56,7 @@ class ClipboardCard extends StatefulWidget {
     this.onTap,
     this.onCopy,
     this.enableSwipe = true,
+    this.searchQuery,
   });
 
   /// 展示的剪贴板条目。
@@ -65,6 +71,9 @@ class ClipboardCard extends StatefulWidget {
   /// 是否启用内建 SwipeActionRow（默认 true）。
   final bool enableSwipe;
 
+  /// 当前搜索词（用于 OCR 命中片段高亮）。
+  final String? searchQuery;
+
   @override
   State<ClipboardCard> createState() => _ClipboardCardState();
 }
@@ -73,15 +82,15 @@ class _ClipboardCardState extends State<ClipboardCard> {
   final GlobalKey<PopupMenuButtonState<_CardAction>> _menuKey =
       GlobalKey<PopupMenuButtonState<_CardAction>>();
 
-  Map<String, String>? _thumbHeaders;
-  bool _thumbHeadersRequested = false;
   bool _thumbFailed = false;
+  ColorFormat _colorFormat = ColorFormat.hex;
 
   @override
   void initState() {
     super.initState();
-    if (widget.item.isImage) {
-      _requestThumbHeaders();
+    TokenStore.accessTokenNotifier.addListener(_onTokenChanged);
+    if (TokenStore.cachedAccessToken == null && widget.item.isImage) {
+      unawaited(TokenStore.getAccessToken());
     }
   }
 
@@ -90,10 +99,21 @@ class _ClipboardCardState extends State<ClipboardCard> {
     super.didUpdateWidget(oldWidget);
     if (widget.item.id != oldWidget.item.id) {
       _thumbFailed = false;
-      if (widget.item.isImage && !_thumbHeadersRequested) {
-        _requestThumbHeaders();
+      _colorFormat = ColorFormat.hex;
+      if (widget.item.isImage && TokenStore.cachedAccessToken == null) {
+        unawaited(TokenStore.getAccessToken());
       }
     }
+  }
+
+  @override
+  void dispose() {
+    TokenStore.accessTokenNotifier.removeListener(_onTokenChanged);
+    super.dispose();
+  }
+
+  void _onTokenChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -180,6 +200,8 @@ class _ClipboardCardState extends State<ClipboardCard> {
               Icon(Icons.push_pin_rounded, size: 12, color: _warningColor(theme)),
             if (widget.item.isExpired)
               _buildBadge(l10n.expiredBadge, scheme.error),
+            if (_expiringSoon != null)
+              _ExpiryCountdownBadge(expiresAt: _expiringSoon!),
             if (widget.item.isArchived)
               _buildBadge(l10n.archivedBadge, scheme.onSurfaceVariant),
             Text(
@@ -192,7 +214,15 @@ class _ClipboardCardState extends State<ClipboardCard> {
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
-        _buildPreviewWidget(theme),
+        _buildPrivacyAware(theme, _buildPreviewWidget(theme)),
+        if (_colorValue != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          _buildColorFormats(theme, _colorValue!),
+        ],
+        if (_shouldShowOcr) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          _buildPrivacyAware(theme, _buildOcrSummary(theme)),
+        ],
         if (widget.item.tags.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.sm),
           ClipboardTagChips(tags: widget.item.tags),
@@ -229,6 +259,11 @@ class _ClipboardCardState extends State<ClipboardCard> {
       );
     }
 
+    final Uri? link = _parsedLink;
+    if (link != null) {
+      return _buildLinkDetails(theme, link);
+    }
+
     return Text(
       _previewText,
       style: textTheme.bodyMedium?.copyWith(
@@ -242,6 +277,25 @@ class _ClipboardCardState extends State<ClipboardCard> {
 
   /// 左侧 44dp 类型专属预览形态
   Widget _buildLeading(ThemeData theme) {
+    final Color? colorValue = _colorValue;
+    if (colorValue != null) {
+      return Container(
+        key: const ValueKey<String>('color-swatch'),
+        width: _kLeadingSize,
+        height: _kLeadingSize,
+        decoration: BoxDecoration(
+          color: colorValue,
+          borderRadius: BorderRadius.circular(AppShapesV2.sm),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.palette_outlined,
+          size: 20,
+          color: colorSwatchForeground(colorValue),
+        ),
+      );
+    }
     if (widget.item.isImage) {
       return _buildThumb(theme);
     }
@@ -249,7 +303,10 @@ class _ClipboardCardState extends State<ClipboardCard> {
   }
 
   Widget _buildThumb(ThemeData theme) {
-    final Map<String, String>? headers = _thumbHeaders;
+    final String? token = TokenStore.cachedAccessToken;
+    final Map<String, String>? headers = (token != null && token.isNotEmpty)
+        ? <String, String>{'Authorization': 'Bearer $token'}
+        : null;
     if (headers == null || _thumbFailed) {
       return _buildTypeBlock(theme);
     }
@@ -259,6 +316,9 @@ class _ClipboardCardState extends State<ClipboardCard> {
         width: _kLeadingSize,
         height: _kLeadingSize,
         child: CachedNetworkImage(
+          key: ValueKey<String>(
+            'thumb_${widget.item.id}_${widget.item.updatedAt?.millisecondsSinceEpoch ?? widget.item.createdAt.millisecondsSinceEpoch}',
+          ),
           imageUrl: '${ServerConfig.baseUrl}/api/media/${widget.item.id}/preview',
           httpHeaders: headers,
           fit: BoxFit.cover,
@@ -560,18 +620,216 @@ class _ClipboardCardState extends State<ClipboardCard> {
     return confirmed ?? false;
   }
 
-  Future<void> _requestThumbHeaders() async {
-    _thumbHeadersRequested = true;
-    final String? token = await TokenStore.getAccessToken();
-    if (!mounted) {
-      return;
+  DateTime? get _expiringSoon {
+    final DateTime? expiry = widget.item.expiresAt;
+    if (expiry == null) return null;
+    final Duration diff = expiry.difference(DateTime.now());
+    return diff > Duration.zero && diff <= const Duration(minutes: 10)
+        ? expiry
+        : null;
+  }
+
+  Color? get _colorValue {
+    if (widget.item.isImage || widget.item.isFile) return null;
+    return tryParseCssColor(widget.item.contentPreview);
+  }
+
+  Uri? get _parsedLink {
+    if (widget.item.isImage || widget.item.isFile) return null;
+    final String text = widget.item.contentPreview.trim();
+    if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
+    if (!text.toLowerCase().startsWith('http://') &&
+        !text.toLowerCase().startsWith('https://')) {
+      return null;
     }
-    setState(() {
-      _thumbHeaders =
-          (token == null || token.isEmpty)
-              ? null
-              : <String, String>{'Authorization': 'Bearer $token'};
-    });
+    final Uri? uri = Uri.tryParse(text);
+    if (uri == null || uri.host.isEmpty) return null;
+    return uri;
+  }
+
+  bool get _shouldShowOcr =>
+      widget.item.isImage && widget.item.ocrText.trim().isNotEmpty;
+
+  Widget _buildPrivacyAware(ThemeData theme, Widget child) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ClipboardProvider.privacyVeilListenable,
+      builder: (context, veilOn, _) {
+        final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: veilOn ? 1 : 0),
+          duration: reduceMotion ? Duration.zero : AppMotionV2.normal,
+          builder: (context, t, child) {
+            if (t <= 0.001) return child!;
+            return ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: 6 * t,
+                sigmaY: 6 * t,
+              ),
+              child: Opacity(opacity: 1 - 0.25 * t, child: child),
+            );
+          },
+          child: child,
+        );
+      },
+    );
+  }
+
+  Widget _buildLinkDetails(ThemeData theme, Uri uri) {
+    final ColorScheme scheme = theme.colorScheme;
+    final String pathQuery =
+        '${uri.path.isEmpty ? '' : uri.path}${uri.hasQuery ? '?${uri.query}' : ''}';
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: <TextSpan>[
+                TextSpan(
+                  text: uri.host,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                if (pathQuery.isNotEmpty)
+                  TextSpan(
+                    text: pathQuery,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          key: const ValueKey<String>('open-link-button'),
+          visualDensity: VisualDensity.compact,
+          tooltip: AppLocalizations.of(context).open,
+          onPressed: _openLinkDetail,
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          color: scheme.primary,
+        ),
+      ],
+    );
+  }
+
+  void _openLinkDetail() {
+    unawaited(Navigator.of(context).push<void>(
+      AppMotion.detailRoute<void>(
+        builder: (_) => ItemDetailScreen(item: widget.item),
+      ),
+    ));
+  }
+
+  Widget _buildColorFormats(ThemeData theme, Color color) {
+    final ColorScheme scheme = theme.colorScheme;
+    final String formatted = formatColorValue(color, _colorFormat);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
+      runSpacing: 4,
+      children: <Widget>[
+        for (final ColorFormat format in ColorFormat.values)
+          InkWell(
+            key: ValueKey<String>('color-chip-${format.name}'),
+            borderRadius: BorderRadius.circular(AppShapesV2.pill),
+            onTap: () {
+              setState(() => _colorFormat = format);
+            },
+            onLongPress: () => unawaited(_copyColorValue(color, format)),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: _colorFormat == format
+                    ? scheme.primaryContainer
+                    : scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(AppShapesV2.pill),
+              ),
+              child: Text(
+                format.name.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: _colorFormat == format
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        InkWell(
+          key: const ValueKey<String>('color-formatted-value'),
+          onTap: () => unawaited(_copyColorValue(color, _colorFormat)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Text(
+              formatted,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _copyColorValue(Color color, ColorFormat format) async {
+    await Clipboard.setData(ClipboardData(text: formatColorValue(color, format)));
+    if (mounted) {
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.copied)));
+    }
+  }
+
+  Widget _buildOcrSummary(ThemeData theme) {
+    final String ocr = widget.item.ocrText.trim();
+    final String query = widget.searchQuery?.trim() ?? '';
+    final bool matches = query.isNotEmpty &&
+        ocr.toLowerCase().contains(query.toLowerCase());
+    final baseStyle = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return InkWell(
+      key: const ValueKey<String>('ocr-summary'),
+      onTap: () => unawaited(_copyOcrText(ocr)),
+      child: Text.rich(
+        TextSpan(
+          children: <TextSpan>[
+            TextSpan(text: '图内文字：', style: baseStyle),
+            ...buildQueryHighlightSpans(
+              ocr,
+              matches ? query : null,
+              baseStyle,
+              baseStyle?.copyWith(
+                backgroundColor: theme.colorScheme.primaryContainer,
+                color: theme.colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Future<void> _copyOcrText(String ocr) async {
+    await Clipboard.setData(ClipboardData(text: ocr));
+    if (mounted) {
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.copied)));
+    }
   }
 
   String get _previewText {
@@ -644,6 +902,105 @@ class _ClipboardCardState extends State<ClipboardCard> {
       return l10n.relDaysAgo(diff.inDays);
     }
     return l10n.relDateMD(time.month, time.day);
+  }
+}
+
+/// 搜索词高亮分片（纯 TextSpan，大小写不敏感，无 HTML 注入面）。
+List<TextSpan> buildQueryHighlightSpans(
+  String text,
+  String? query,
+  TextStyle? normalStyle,
+  TextStyle? highlightStyle,
+) {
+  final String q = query?.trim() ?? '';
+  if (q.isEmpty) return <TextSpan>[TextSpan(text: text, style: normalStyle)];
+  final String lowerText = text.toLowerCase();
+  final String lowerQ = q.toLowerCase();
+  final List<TextSpan> spans = <TextSpan>[];
+  int start = 0;
+  while (start <= text.length) {
+    final int idx = lowerText.indexOf(lowerQ, start);
+    if (idx < 0) {
+      spans.add(TextSpan(text: text.substring(start), style: normalStyle));
+      break;
+    }
+    if (idx > start) {
+      spans.add(TextSpan(text: text.substring(start, idx), style: normalStyle));
+    }
+    spans.add(TextSpan(
+      text: text.substring(idx, idx + q.length),
+      style: highlightStyle,
+    ));
+    start = idx + q.length;
+  }
+  return spans;
+}
+
+/// 仅挂载在临期卡片内的倒计时徽标（1s timer 只刷新自身，dispose 取消）。
+class _ExpiryCountdownBadge extends StatefulWidget {
+  const _ExpiryCountdownBadge({required this.expiresAt});
+
+  final DateTime expiresAt;
+
+  @override
+  State<_ExpiryCountdownBadge> createState() => _ExpiryCountdownBadgeState();
+}
+
+class _ExpiryCountdownBadgeState extends State<_ExpiryCountdownBadge> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (DateTime.now().isAfter(widget.expiresAt)) {
+        _timer?.cancel();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Duration remain = widget.expiresAt.difference(DateTime.now());
+    final int seconds = remain.inSeconds.clamp(0, 600);
+    final int mm = seconds ~/ 60;
+    final int ss = seconds % 60;
+    final String label =
+        '${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}';
+    final Color color = AppColorsV2.dangerColor(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          width: 10,
+          height: 10,
+          child: CircularProgressIndicator(
+            strokeWidth: 1.5,
+            value: seconds / 600.0,
+            color: color,
+          ),
+        ),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: color,
+                fontSize: 10,
+                fontFeatures: const <ui.FontFeature>[
+                  ui.FontFeature.tabularFigures(),
+                ],
+              ),
+        ),
+      ],
+    );
   }
 }
 

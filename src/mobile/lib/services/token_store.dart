@@ -32,11 +32,38 @@ class TokenStore {
   /// 旧 token 迁移守卫：每次冷启动最多执行一次
   static Future<void>? _migration;
 
+  /// 进程内 access token 缓存与在途加载 Future，避免每次 secure storage 读取
+  static String? _cachedAccessToken;
+  static Future<String?>? _loadInFlight;
+
+  /// token 变化通知（写入/清除时同步触发），供缩略图同步构建 headers
+  static final ValueNotifier<String?> accessTokenNotifier =
+      ValueNotifier<String?>(null);
+
+  /// 同步读取已缓存的 access token（未加载完成前返回 null，不触发 IO）
+  static String? get cachedAccessToken => _cachedAccessToken;
+
   /// 读取 access token（触发一次性的旧 token 迁移）
   static Future<String?> getAccessToken() async {
+    if (_cachedAccessToken != null) return _cachedAccessToken;
+    final inFlight = _loadInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _loadAccessToken();
+    _loadInFlight = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_loadInFlight, future)) _loadInFlight = null;
+    }
+  }
+
+  static Future<String?> _loadAccessToken() async {
     await _ensureMigrated();
     try {
-      return await _storage.read(key: _keyAccessToken);
+      final token = await _storage.read(key: _keyAccessToken);
+      _cachedAccessToken = token;
+      accessTokenNotifier.value = token;
+      return token;
     } catch (e) {
       debugPrint('[TokenStore] read access token failed: $e');
       return null;
@@ -52,6 +79,8 @@ class TokenStore {
     if (refreshToken != null && refreshToken.isNotEmpty) {
       await _storage.write(key: _keyRefreshToken, value: refreshToken);
     }
+    _cachedAccessToken = accessToken;
+    accessTokenNotifier.value = accessToken;
   }
 
   /// 读取 refresh token
@@ -66,6 +95,8 @@ class TokenStore {
 
   /// 清空全部凭据（登出 / 刷新失效时调用）
   static Future<void> clear() async {
+    _cachedAccessToken = null;
+    accessTokenNotifier.value = null;
     try {
       await _storage.delete(key: _keyAccessToken);
       await _storage.delete(key: _keyRefreshToken);
@@ -163,6 +194,7 @@ class TokenStore {
       if (existing == null || existing.isEmpty) {
         // 写入失败会抛出 → 保留旧键，下次启动重试
         await _storage.write(key: _keyAccessToken, value: legacy);
+        _cachedAccessToken = legacy;
       }
       // 迁移成功后删除旧键，确保只迁移一次
       await prefs.remove(_legacyPrefsKey);

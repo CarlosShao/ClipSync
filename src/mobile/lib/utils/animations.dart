@@ -1,6 +1,71 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
+/// 统一轻量动效工具（供路由、详情页、分支切换、列表入场复用）。
+abstract final class AppMotion {
+  static const Duration routeEnter = Duration(milliseconds: 260);
+  static const Duration routeExit = Duration(milliseconds: 200);
+  static const Duration reducedFade = Duration(milliseconds: 180);
+  static const Duration tabSwitch = Duration(milliseconds: 200);
+
+  /// 路由转场：reduced motion 纯淡入，否则 0.04 水平位移 + 淡入。
+  static Widget routeTransition({
+    required BuildContext context,
+    required Animation<double> animation,
+    required Widget child,
+    Offset beginOffset = const Offset(0.04, 0),
+  }) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: AppMotionV2.emphasized,
+      reverseCurve: AppMotionV2.accelerateE,
+    );
+    if (reduceMotion) {
+      return FadeTransition(opacity: animation, child: child);
+    }
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(begin: beginOffset, end: Offset.zero).animate(curved),
+        child: child,
+      ),
+    );
+  }
+
+  /// 详情页统一路由（与 go_router buildObsidianTransitionPage 手感一致）。
+  static Route<T> detailRoute<T>({required WidgetBuilder builder}) {
+    return PageRouteBuilder<T>(
+      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+      transitionDuration: routeEnter,
+      reverseTransitionDuration: routeExit,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          routeTransition(context: context, animation: animation, child: child),
+    );
+  }
+
+  /// 列表新项一次性轻量入场：220ms fade + translateY 6px。
+  static Widget itemEntrance({
+    required BuildContext context,
+    required Widget child,
+  }) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 220),
+      curve: AppMotionV2.decelerateE,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, (1 - value) * 6),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// 动画工具类
 /// 提供通用的页面切换、列表项、按钮交互等动画效果
 class AppAnimations {
@@ -173,8 +238,8 @@ class AppAnimations {
       child: InkWell(
         onTap: onTap,
         borderRadius: borderRadius,
-        splashColor: splashColor ?? AppTheme.primaryColor.withOpacity(0.2),
-        highlightColor: highlightColor ?? AppTheme.primaryColor.withOpacity(0.1),
+        splashColor: splashColor ?? AppTheme.primaryColor.withValues(alpha: 0.2),
+        highlightColor: highlightColor ?? AppTheme.primaryColor.withValues(alpha: 0.1),
         child: child,
       ),
     );
@@ -269,6 +334,12 @@ class _BounceWidgetState extends State<_BounceWidget>
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return GestureDetector(
+        onTap: widget.onTap,
+        child: widget.child,
+      );
+    }
     return GestureDetector(
       onTapDown: (_) => _controller.forward(),
       onTapUp: (_) {
