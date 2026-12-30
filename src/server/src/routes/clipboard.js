@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import pool from '../db/pool.js';
-import { broadcastToUser, sendNotification } from '../ws/server.js';
+import { broadcastToUser, sendNotification, connections } from '../ws/server.js';
 import { isValidUUID, isValidContentType, validatePagination, validateSearch, sanitizeString } from '../validation/validator.js';
 import { apiLimiter } from '../middleware/rateLimiter.js';
 import { checkClipboardLimit } from '../middleware/subscriptionCheck.js';
@@ -12,6 +12,13 @@ import { runOcrForClip } from '../utils/aiOcr.js';
 import { hashImageStored, isE2eItem } from '../utils/imageHash.js';
 import { runWorkflowRulesForItem } from '../services/workflowEngine.js';
 import { createVersion } from '../utils/versionManager.js';
+import {
+  encodeCursor,
+  decodeCursor,
+  buildCursorPredicate,
+  mapClipboardListItem,
+  parseChangesParams,
+} from '../utils/clipboardSync.js';
 
 const router = Router();
 
@@ -177,54 +184,82 @@ router.get('/', apiLimiter, async (req, res) => {
       }
     }
 
-    // Get total count
-    const countResult = await pool.query(
-      `SELECT COUNT(*) FROM clipboard_items ci ${whereClause}`,
-      params
-    );
-    const total = parseInt(countResult.rows[0].count);
+    // Optional keyset cursor mode: `?cursor=<opaque>` or `?cursor=` / `?cursorMode=true` for first page.
+    const cursorMode = req.query.cursor !== undefined || req.query.cursorMode === 'true';
+    let cursorPosition = null;
+    if (req.query.cursor !== undefined && req.query.cursor !== '') {
+      try {
+        cursorPosition = decodeCursor(req.query.cursor);
+      } catch (cursorErr) {
+        return res.status(400).json({ error: cursorErr.message || 'Invalid cursor' });
+      }
+    }
 
-    // Get items
-    const limitClause = useLimit ? `LIMIT $${paramIndex} OFFSET $${paramIndex + 1}` : ''
-    const itemsResult = await pool.query(
-      `SELECT ci.id, ci.content_type, ci.content_preview, ci.content_size, ci.ocr_text,
-              ci.source_device_id, ci.metadata, ci.is_favorite, ci.favorited_at, ci.expires_at, ci.archived, ci.created_at,
-              ci.protection_level,
-              d.device_name, d.platform
-       FROM clipboard_items ci
-       LEFT JOIN devices d ON ci.source_device_id = d.id
-       ${whereClause}
-       ORDER BY (COALESCE(ci.metadata->>'pinned', 'false'))::boolean DESC, ci.created_at DESC
-       ${limitClause}`,
-      useLimit ? [...params, pagination.limit, offset] : params
-    );
+    const baseParams = [...params];
+    const baseParamIndex = paramIndex;
+    let itemWhereClause = whereClause;
+    let itemParamIndex = baseParamIndex;
+    if (cursorPosition) {
+      const pred = buildCursorPredicate(cursorPosition, itemParamIndex);
+      itemWhereClause += pred.clause;
+      baseParams.push(...pred.params);
+      itemParamIndex = pred.nextParamIndex;
+    }
+
+    const itemsParams = useLimit
+      ? [...baseParams, cursorMode ? pagination.limit + 1 : pagination.limit, ...(cursorMode ? [] : [offset])]
+      : baseParams;
+    const limitClause = useLimit
+      ? cursorMode
+        ? `LIMIT $${itemParamIndex}`
+        : `LIMIT $${itemParamIndex} OFFSET $${itemParamIndex + 1}`
+      : '';
+
+    // Parallel pool.query calls (pool-level, not pinned to one client) for COUNT and page items.
+    const [countResult, itemsResult] = await Promise.all([
+      pool.query(`SELECT COUNT(*) FROM clipboard_items ci ${whereClause}`, params),
+      pool.query(
+        `SELECT ci.id, ci.content_type, ci.content_preview, ci.content_size, ci.ocr_text,
+                ci.source_device_id, ci.metadata, ci.is_favorite, ci.favorited_at, ci.expires_at, ci.archived, ci.created_at, ci.updated_at,
+                ci.protection_level,
+                d.device_name, d.platform,
+                ((COALESCE(ci.metadata->>'pinned', 'false'))::boolean) AS is_pinned
+         FROM clipboard_items ci
+         LEFT JOIN devices d ON ci.source_device_id = d.id
+         ${itemWhereClause}
+         ORDER BY (COALESCE(ci.metadata->>'pinned', 'false'))::boolean DESC, ci.created_at DESC, ci.id DESC
+         ${limitClause}`,
+        itemsParams
+      ),
+    ]);
+    const total = parseInt(countResult.rows[0].count, 10) || 0;
+
+    let rows = itemsResult.rows;
+    let hasMore;
+    let nextCursor = null;
+    if (cursorMode) {
+      hasMore = useLimit && rows.length > pagination.limit;
+      rows = rows.slice(0, pagination.limit);
+      if (hasMore && rows.length > 0) {
+        const last = rows[rows.length - 1];
+        nextCursor = encodeCursor({ pinned: Boolean(last.is_pinned), createdAt: last.created_at, id: last.id });
+      }
+    }
+
+    const paginationPayload = {
+      page: cursorMode ? 1 : pagination.page,
+      limit: pagination.limit,
+      total,
+      totalPages: Math.ceil(total / pagination.limit),
+    };
+    if (cursorMode) {
+      paginationPayload.nextCursor = nextCursor;
+      paginationPayload.hasMore = hasMore;
+    }
 
     res.json({
-      items: itemsResult.rows.map(item => ({
-        id: item.id,
-        contentType: item.content_type,
-        contentPreview: item.content_preview,
-        ocrText: item.ocr_text || '',
-        contentSize: item.content_size,
-        metadata: item.metadata,
-        isFavorite: item.is_favorite,
-        favoritedAt: item.favorited_at,
-        archived: item.archived,
-        expiresAt: item.expires_at,
-        createdAt: item.created_at,
-        protectionLevel: item.protection_level || 'none',
-        sourceDevice: {
-          id: item.source_device_id,
-          name: item.device_name,
-          platform: item.platform,
-        },
-      })),
-      pagination: {
-        page: pagination.page,
-        limit: pagination.limit,
-        total,
-        totalPages: Math.ceil(total / pagination.limit),
-      },
+      items: rows.map(mapClipboardListItem),
+      pagination: paginationPayload,
     });
   } catch (err) {
     logger.error('List clipboard items error:', { error: err.message });
@@ -396,29 +431,77 @@ router.get('/sync-deletions', apiLimiter, async (req, res) => {
   }
 });
 
-// GET /api/clipboard/stats - 今日/昨日/本周/收藏/置顶 汇总（剪贴板页头统计卡）
+// GET /api/clipboard/changes?since=<ISO>&limit=100&view=default|archive - 时间游标增量同步
+// 返回 { items, deletedIds, serverTime, hasMore }。墓碑来自 clipboard_deletions（041 触发器维护）。
+router.get('/changes', apiLimiter, async (req, res) => {
+  try {
+    const parsed = parseChangesParams(req.query);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error });
+    }
+    const { sinceIso, limit, view } = parsed.value;
+    const serverTime = new Date().toISOString();
+    const archivedFlag = view === 'archive';
+
+    const [itemsResult, deletionsResult] = await Promise.all([
+      pool.query(
+        `SELECT ci.id, ci.content_type, ci.content_preview, ci.content_size, ci.ocr_text,
+                ci.source_device_id, ci.metadata, ci.is_favorite, ci.favorited_at, ci.expires_at, ci.archived, ci.created_at, ci.updated_at,
+                ci.protection_level,
+                d.device_name, d.platform
+         FROM clipboard_items ci
+         LEFT JOIN devices d ON ci.source_device_id = d.id
+         WHERE ci.user_id = $1 AND ci.updated_at > $2 AND ci.archived = $4
+           AND (ci.expires_at IS NULL OR ci.expires_at > NOW())
+         ORDER BY ci.updated_at ASC, ci.id ASC
+         LIMIT $3`,
+        [req.userId, sinceIso, limit + 1, archivedFlag]
+      ),
+      pool.query(
+        `SELECT item_id FROM clipboard_deletions
+         WHERE user_id = $1 AND deleted_at > $2
+         ORDER BY deleted_at ASC
+         LIMIT 500`,
+        [req.userId, sinceIso]
+      ),
+    ]);
+
+    const hasMore = itemsResult.rows.length > limit;
+    const rows = itemsResult.rows.slice(0, limit);
+    res.json({
+      items: rows.map(mapClipboardListItem),
+      deletedIds: deletionsResult.rows.map((r) => r.item_id),
+      serverTime,
+      hasMore,
+    });
+  } catch (err) {
+    logger.error('Clipboard changes error:', { error: err.message });
+    res.status(500).json({ error: 'Failed to get clipboard changes' });
+  }
+});
+
+// GET /api/clipboard/stats - 今日/昨日/本周/收藏/置顶 汇总（单次条件聚合查询）
 router.get('/stats', apiLimiter, async (req, res) => {
   try {
-    const count = async (sql) => {
-      const r = await pool.query(sql, [req.userId]);
-      return r.rows[0]?.n || 0;
-    };
-    const today = await count(
-      `SELECT COUNT(*)::int AS n FROM clipboard_items WHERE user_id = $1 AND created_at >= date_trunc('day', NOW())`
+    const r = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE created_at >= date_trunc('day', NOW()))::int AS today,
+         COUNT(*) FILTER (WHERE created_at >= date_trunc('day', NOW()) - interval '1 day' AND created_at < date_trunc('day', NOW()))::int AS yesterday,
+         COUNT(*) FILTER (WHERE created_at >= date_trunc('week', NOW()))::int AS week,
+         COUNT(*) FILTER (WHERE is_favorite = true)::int AS favorites,
+         COUNT(*) FILTER (WHERE COALESCE(metadata->>'pinned', 'false') = 'true')::int AS pinned
+       FROM clipboard_items
+       WHERE user_id = $1`,
+      [req.userId]
     );
-    const yesterday = await count(
-      `SELECT COUNT(*)::int AS n FROM clipboard_items WHERE user_id = $1 AND created_at >= date_trunc('day', NOW()) - interval '1 day' AND created_at < date_trunc('day', NOW())`
-    );
-    const week = await count(
-      `SELECT COUNT(*)::int AS n FROM clipboard_items WHERE user_id = $1 AND created_at >= date_trunc('week', NOW())`
-    );
-    const favorites = await count(
-      `SELECT COUNT(*)::int AS n FROM clipboard_items WHERE user_id = $1 AND is_favorite = true`
-    );
-    const pinned = await count(
-      `SELECT COUNT(*)::int AS n FROM clipboard_items WHERE user_id = $1 AND COALESCE(metadata->>'pinned', 'false') = 'true'`
-    );
-    res.json({ today, yesterday, week, favorites, pinned });
+    const row = r.rows[0] || {};
+    res.json({
+      today: Number(row.today) || 0,
+      yesterday: Number(row.yesterday) || 0,
+      week: Number(row.week) || 0,
+      favorites: Number(row.favorites) || 0,
+      pinned: Number(row.pinned) || 0,
+    });
   } catch (err) {
     logger.error('Clipboard stats error:', { error: err.message });
     res.status(500).json({ error: 'Failed to load clipboard stats' });
@@ -883,6 +966,76 @@ router.put('/:id/pinned', apiLimiter, async (req, res) => {
   }
 });
 
+// POST /api/clipboard/:id/send - 定向推送到当前用户名下指定在线设备（仅发摘要，绝不发送密文/受保护正文）
+router.post('/:id/send', apiLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { targetDeviceId } = req.body || {};
+
+    if (!isValidUUID(id)) {
+      return res.status(400).json({ error: 'Invalid ID format' });
+    }
+    if (!isValidUUID(targetDeviceId)) {
+      return res.status(400).json({ error: 'targetDeviceId must be a valid UUID' });
+    }
+
+    const [itemResult, deviceResult] = await Promise.all([
+      pool.query(
+        `SELECT ci.id, ci.content_type, ci.content_preview, ci.content_size, ci.ocr_text,
+                ci.source_device_id, ci.metadata, ci.is_favorite, ci.favorited_at, ci.expires_at, ci.archived, ci.created_at, ci.updated_at,
+                ci.protection_level,
+                d.device_name, d.platform
+         FROM clipboard_items ci
+         LEFT JOIN devices d ON ci.source_device_id = d.id
+         WHERE ci.id = $1 AND ci.user_id = $2`,
+        [id, req.userId]
+      ),
+      pool.query(
+        `SELECT id, is_online FROM devices WHERE id = $1 AND user_id = $2`,
+        [targetDeviceId, req.userId]
+      ),
+    ]);
+
+    if (itemResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Clipboard item not found' });
+    }
+    if (deviceResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Target device not found' });
+    }
+
+    const targetWs = connections.get(req.userId)?.get(targetDeviceId);
+    const isSocketOpen = Boolean(targetWs && targetWs.readyState === 1);
+    if (!isSocketOpen) {
+      return res.status(409).json({ ok: false, sent: false, error: 'Target device is offline' });
+    }
+
+    const summary = mapClipboardListItem(itemResult.rows[0]);
+    const isProtected = summary.protectionLevel !== 'none' || summary.metadata?.protected === true;
+    const safeItem = {
+      ...summary,
+      // 受密码/敏感保护的条目不下发预览与 OCR 文本，接收端按需走鉴权拉取
+      contentPreview: isProtected ? '' : summary.contentPreview,
+      ocrText: isProtected ? '' : summary.ocrText,
+    };
+
+    try {
+      targetWs.send(JSON.stringify({
+        type: 'clipboard_direct',
+        targetDeviceId,
+        item: safeItem,
+      }));
+    } catch (sendErr) {
+      logger.warn('Direct clipboard send failed:', { error: sendErr.message });
+      return res.status(502).json({ ok: false, sent: false, error: 'Failed to deliver to target device socket' });
+    }
+
+    res.json({ ok: true, sent: true, targetDeviceId });
+  } catch (err) {
+    logger.error('Direct send error:', { error: err.message });
+    res.status(500).json({ ok: false, sent: false, error: 'Failed to send clipboard item' });
+  }
+});
+
 // PUT /api/clipboard/:id - Update item (content + metadata shallow-merge)
 // Used by: per-item password protection, tag editing, server-side content re-encrypt.
 // Metadata merge is shallow (jsonb ||) — only allowed keys are written.
@@ -1012,7 +1165,7 @@ router.put('/:id', apiLimiter, async (req, res) => {
       `UPDATE clipboard_items
        SET ${setClauses.join(', ')}
        WHERE id = $1 AND user_id = $2
-       RETURNING id, content_type, content_preview, content_size, metadata, is_favorite, archived, expires_at, source_device_id, created_at`,
+       RETURNING id, content_type, content_preview, content_size, metadata, is_favorite, archived, expires_at, source_device_id, created_at, updated_at`,
       params
     );
 
@@ -1030,6 +1183,7 @@ router.put('/:id', apiLimiter, async (req, res) => {
       expiresAt: item.expires_at,
       sourceDeviceId: item.source_device_id,
       createdAt: item.created_at,
+      updatedAt: item.updated_at ?? null,
     };
     res.json(payload);
 
