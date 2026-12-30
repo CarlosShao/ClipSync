@@ -325,7 +325,7 @@ function onSend(text: string, images?: import('@/api/ai').ChatImage[]) {
   }
   // A7 侧栏兜底：引用块上下文走隐藏 system 通道（不混入用户消息正文），发送后清除
   const composedCtx = pendingContext.value
-    ? [viewContextText.value, `[引用上下文]\n${pendingContext.value}`].filter(Boolean).join('\n\n')
+    ? [viewContextText.value, `[${t('ai_quote_ctx', '引用上下文')}]\n${pendingContext.value}`].filter(Boolean).join('\n\n')
     : viewContextText.value
   pendingContext.value = ''
   send(text, {

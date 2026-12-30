@@ -36,6 +36,7 @@ import CountUp from '@/components/fx/CountUp.vue'
 import FxRubberSegment from '@/components/fx/FxRubberSegment.vue'
 import FxJellyRadio from '@/components/fx/FxJellyRadio.vue'
 import FxSpotlightCard from '@/components/fx/FxSpotlightCard.vue'
+import FxPageHeader from '@/components/fx/FxPageHeader.vue'
 import StarBorder from '@/components/fx/StarBorder.vue'
 
 defineProps<{
@@ -57,7 +58,7 @@ const emit = defineEmits<{
   'summarize-today': []
 }>()
 
-const { t, tf, currentLang } = useI18n()
+const { t, tf } = useI18n()
 const clip = useClipboard()
 const sh = useSearchHistory()
 const device = useDevice()
@@ -197,9 +198,49 @@ function clearSearch() {
 </script>
 
 <template>
-  <!-- v2 原型排版：page-head（标题/副题/动作） + 筛选行（搜索 + 类型 chips + 视图分段 + 批量） -->
+  <!-- v2 原型排版：page-head（标题/副题/动作） + 状态细带 + 筛选行（搜索 + 类型 chips + 视图分段 + 批量） -->
   <div class="page-inner">
-    <!-- 去仪表盘化：一行实时状态细带（默认收起 4 张统计大卡）+ 独立动作行 -->
+    <div class="page-head">
+      <FxPageHeader
+        eyebrow="Clipboard Stream"
+        :title="t('nav_clipboard')"
+        :subtitle="tf('page_sub_clip', '跨设备实时同步 · 本地加密存储 · 保留 30 天')"
+      />
+      <div class="page-acts">
+        <button
+          v-if="view !== 'archive' && aiEnabled"
+          type="button"
+          class="pl-btn"
+          :class="{ 'pl-btn--on': summaryActive }"
+          :aria-pressed="summaryActive ? 'true' : 'false'"
+          @click="emit('summarize-today')"
+        >
+          <Sparkles :size="14" /><span>{{ tf('summarize_today', '总结今日动态') }}</span>
+        </button>
+        <button v-if="view !== 'archive'" type="button" class="pl-btn" @click="emit('cleanup-history')">
+          <TrashIcon :size="14" /><span>{{ tf('cleanup_history', '清理历史') }}</span>
+        </button>
+        <button v-if="view !== 'archive'" type="button" class="pl-btn" @click="emit('upload')">
+          <Upload :size="14" /><span>{{ t('upload_file') }}</span>
+        </button>
+        <!-- fx/StarBorder：主 CTA 绕边流光（登录页同款，速度放慢一档避免抢注意力） -->
+        <StarBorder
+          v-if="view !== 'archive'"
+          as="div"
+          custom-class="toolbar-cta-border"
+          :color="CTA_GLOW"
+          speed="5s"
+          :thickness="2"
+          border-radius="var(--radius-sm)"
+        >
+          <button type="button" class="pl-btn pl-btn--acc toolbar-cta" @click="emit('new-clip')">
+            <Plus :size="14" /><span>{{ t('new_clip') }}</span>
+          </button>
+        </StarBorder>
+      </div>
+    </div>
+
+    <!-- 去仪表盘化：一行实时状态细带（默认收起 4 张统计大卡） -->
     <div class="clip-status-bar">
       <div class="clip-status-info">
         <span class="clip-online-dot" aria-hidden="true" />
@@ -280,42 +321,6 @@ function clearSearch() {
         </div>
       </div>
     </Transition>
-
-    <div class="page-head clip-head-row">
-      <span class="clip-head-label">{{ currentLang === 'zh' ? '实时剪贴流' : 'Live clipboard stream' }}</span>
-      <div class="page-acts">
-        <button
-          v-if="view !== 'archive' && aiEnabled"
-          type="button"
-          class="pl-btn"
-          :class="{ 'pl-btn--on': summaryActive }"
-          :aria-pressed="summaryActive ? 'true' : 'false'"
-          @click="emit('summarize-today')"
-        >
-          <Sparkles :size="14" /><span>{{ tf('summarize_today', '总结今日动态') }}</span>
-        </button>
-        <button v-if="view !== 'archive'" type="button" class="pl-btn" @click="emit('cleanup-history')">
-          <TrashIcon :size="14" /><span>{{ tf('cleanup_history', '清理历史') }}</span>
-        </button>
-        <button v-if="view !== 'archive'" type="button" class="pl-btn" @click="emit('upload')">
-          <Upload :size="14" /><span>{{ t('upload_file') }}</span>
-        </button>
-        <!-- fx/StarBorder：主 CTA 绕边流光（登录页同款，速度放慢一档避免抢注意力） -->
-        <StarBorder
-          v-if="view !== 'archive'"
-          as="div"
-          custom-class="toolbar-cta-border"
-          :color="CTA_GLOW"
-          speed="5s"
-          :thickness="2"
-          border-radius="var(--radius-sm)"
-        >
-          <button type="button" class="pl-btn pl-btn--acc toolbar-cta" @click="emit('new-clip')">
-            <Plus :size="14" /><span>{{ t('new_clip') }}</span>
-          </button>
-        </StarBorder>
-      </div>
-    </div>
 
     <div class="clip-filter-row clip-filter-primary">
       <div class="pl-search clip-search">
@@ -526,16 +531,6 @@ function clearSearch() {
   .stats-expand-leave-active {
     transition: opacity 80ms linear;
   }
-}
-.clip-head-row {
-  margin-bottom: 10px !important;
-  min-height: 28px;
-}
-.clip-head-label {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  letter-spacing: 0.02em;
 }
 .page-acts {
   flex-wrap: wrap;

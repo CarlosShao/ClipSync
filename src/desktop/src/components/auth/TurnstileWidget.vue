@@ -18,6 +18,9 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { useI18n } from '@/composables/useI18n'
+
+const { tf } = useI18n()
 
 const props = defineProps<{
   /** 弹窗是否可见；不传 = 行内模式 */
@@ -95,7 +98,7 @@ async function loadChallenge() {
     const background = typeof d?.background === 'string' ? (d.background as string) : ''
     const token = typeof d?.token === 'string' ? (d.token as string) : ''
     if (disposed || !res.ok || !background || !token) {
-      challengeError.value = res.error || '获取验证题失败，请重试'
+      challengeError.value = res.error || tf('captcha_fetch_failed', '获取验证题失败，请重试')
       return
     }
     bg.value = background
@@ -216,22 +219,24 @@ onBeforeUnmount(() => {
     <div class="captcha-overlay" @click.self="emit('close')">
       <div class="captcha-card">
         <div class="captcha-head">
-          <span class="captcha-title">请完成人机验证</span>
+          <span class="captcha-title">{{ tf('captcha_title', '请完成人机验证') }}</span>
           <button type="button" class="captcha-close" @click="emit('close')">✕</button>
         </div>
-        <p class="captcha-tip">验证通过后会自动发送短信验证码</p>
+        <p class="captcha-tip">{{ tf('captcha_tip', '验证通过后会自动发送短信验证码') }}</p>
 
         <div ref="host" />
 
         <div v-if="provider === 'self'" class="slider-wrap">
-          <p v-if="loadingChallenge" class="slider-hint">正在加载验证题…</p>
+          <p v-if="loadingChallenge" class="slider-hint">{{ tf('captcha_loading', '正在加载验证题…') }}</p>
           <p v-else-if="challengeError" class="slider-err">
             {{ challengeError }}
-            <button type="button" class="slider-reset" @click="loadChallenge">重试</button>
+            <button type="button" class="slider-reset" @click="loadChallenge">
+              {{ tf('captcha_retry', '重试') }}
+            </button>
           </p>
           <template v-else-if="bg">
             <div class="slider-bg">
-              <img :src="bg" alt="拖动滑块完成验证" draggable="false" />
+              <img :src="bg" :alt="tf('captcha_slider_alt', '拖动滑块完成验证')" draggable="false" />
               <img
                 v-if="piece"
                 class="slider-piece"
@@ -246,10 +251,12 @@ onBeforeUnmount(() => {
               />
             </div>
             <div class="slider-bar">
-              <span v-if="!done">按住滑块，拖到图上缺口处</span>
+              <span v-if="!done">{{ tf('captcha_slider_hint', '按住滑块，拖到图上缺口处') }}</span>
               <span v-else>
-                已交卷，正在发送短信
-                <button type="button" class="slider-reset" @click="redo">重来</button>
+                {{ tf('captcha_submitting', '已交卷，正在发送短信') }}
+                <button type="button" class="slider-reset" @click="redo">
+                  {{ tf('captcha_redo', '重来') }}
+                </button>
               </span>
             </div>
           </template>
@@ -263,7 +270,7 @@ onBeforeUnmount(() => {
     <div ref="host" />
     <div v-if="bg" class="slider-wrap">
       <div class="slider-bg">
-        <img :src="bg" alt="拖动滑块完成验证" draggable="false" />
+        <img :src="bg" :alt="tf('captcha_slider_alt', '拖动滑块完成验证')" draggable="false" />
         <img
           v-if="piece"
           class="slider-piece"

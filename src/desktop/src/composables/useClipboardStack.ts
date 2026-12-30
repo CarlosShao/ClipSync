@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import type { ClipItem } from '@/composables/useClipboard'
 import { useItemPassword } from '@/composables/useItemPassword'
+import { useI18n } from '@/composables/useI18n'
 
 export const CLIPBOARD_STACK_MAX = 10
 
@@ -60,7 +61,7 @@ export function createClipboardStack(options: ClipboardStackOptions = {}) {
       items.value.splice(0, 1)
       if (cursor.value > 0) cursor.value -= 1
     }
-    const summary = item.type === 'image' ? text || '[图片]' : text
+    const summary = item.type === 'image' ? text || useI18n().t('stack_image_summary', '[图片]') : text
     items.value.push({ id: item.id, text: summary, type: item.type, sourceItem: item })
     if (items.value.length === 1) cursor.value = 0
     return true

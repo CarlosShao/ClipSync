@@ -11,7 +11,8 @@ const SAVED_LANG_KEY = 'clipsync-lang'
 
 /** 首次启动（无本地偏好）时按浏览器/系统语言选择：zh* → 中文，其余一律英文 */
 function detectInitialLang(): Lang {
-  const saved = localStorage.getItem(SAVED_LANG_KEY) as Lang | null
+  const saved =
+    typeof localStorage !== 'undefined' ? (localStorage.getItem(SAVED_LANG_KEY) as Lang | null) : null
   if (saved === 'en' || saved === 'zh') return saved
   const nav = typeof navigator !== 'undefined' ? navigator.language || '' : ''
   return nav.toLowerCase().startsWith('zh') ? 'zh' : 'en'
@@ -102,7 +103,7 @@ export function useI18n() {
 
   function setLang(lang: Lang) {
     _lang.value = lang
-    localStorage.setItem(SAVED_LANG_KEY, lang)
+    if (typeof localStorage !== 'undefined') localStorage.setItem(SAVED_LANG_KEY, lang)
     applyDocumentLang(lang)
   }
 

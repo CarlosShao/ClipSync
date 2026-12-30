@@ -7,6 +7,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId, watch, type CSSProperties } from 'vue';
 import { useReducedMotion } from './useReducedMotion';
+import { useI18n } from '@/composables/useI18n';
+
+const { tf } = useI18n();
 
 export type HoldButtonSize = 'sm' | 'md' | 'lg';
 export type HoldButtonDirection = 'right' | 'up';
@@ -61,7 +64,7 @@ const LABEL_DONE =
   '[grid-area:1/1] inline-flex items-center gap-2 whitespace-nowrap [transition:opacity_200ms_ease,filter_200ms_ease] opacity-0 blur-[2px] group-data-[phase=done]:opacity-100 group-data-[phase=done]:blur-none';
 
 const props = withDefaults(defineProps<HoldButtonProps>(), {
-  doneLabel: 'Deleted',
+  doneLabel: '',
   backgroundColor: '#27272a',
   fillColor: '#29ff27',
   textColor: '#f5f5f5',
@@ -312,11 +315,11 @@ const cssVars = computed(
     <span class="z-[2] relative place-items-center grid hb-label">
       <span :class="LABEL_IDLE" :aria-hidden="phase === 'done'">
         <span v-if="$slots.icon" class="[&>svg]:block inline-flex flex-none"><slot name="icon" /></span>
-        <slot>Hold to delete</slot>
+        <slot>{{ tf('hold_btn_idle', '按住删除') }}</slot>
       </span>
       <span :class="LABEL_DONE" :aria-hidden="phase !== 'done'">
         <span v-if="$slots.doneIcon" class="[&>svg]:block inline-flex flex-none"><slot name="doneIcon" /></span>
-        {{ doneLabel }}
+        {{ doneLabel || tf('hold_btn_done', '已删除') }}
       </span>
     </span>
     <span
@@ -329,11 +332,11 @@ const cssVars = computed(
         <span class="place-items-center grid hb-label">
           <span :class="LABEL_IDLE">
             <span v-if="$slots.icon" class="[&>svg]:block inline-flex flex-none"><slot name="icon" /></span>
-            <slot>Hold to delete</slot>
+            <slot>{{ tf('hold_btn_idle', '按住删除') }}</slot>
           </span>
           <span :class="LABEL_DONE">
             <span v-if="$slots.doneIcon" class="[&>svg]:block inline-flex flex-none"><slot name="doneIcon" /></span>
-            {{ doneLabel }}
+            {{ doneLabel || tf('hold_btn_done', '已删除') }}
           </span>
         </span>
       </span>
@@ -343,17 +346,21 @@ const cssVars = computed(
         <span class="place-items-center grid hb-label">
           <span :class="LABEL_IDLE">
             <span v-if="$slots.icon" class="[&>svg]:block inline-flex flex-none"><slot name="icon" /></span>
-            <slot>Hold to delete</slot>
+            <slot>{{ tf('hold_btn_idle', '按住删除') }}</slot>
           </span>
           <span :class="LABEL_DONE">
             <span v-if="$slots.doneIcon" class="[&>svg]:block inline-flex flex-none"><slot name="doneIcon" /></span>
-            {{ doneLabel }}
+            {{ doneLabel || tf('hold_btn_done', '已删除') }}
           </span>
         </span>
       </span>
     </span>
     <span :id="hintId" class="absolute w-px h-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]">
-      Press and hold for {{ Math.round(holdTime / 100) / 10 }} seconds to confirm
+      {{
+        tf('hold_btn_hint', '按住 {seconds} 秒以确认', {
+          seconds: String(Math.round(holdTime / 100) / 10),
+        })
+      }}
     </span>
   </button>
 </template>

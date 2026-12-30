@@ -71,26 +71,52 @@ interface ReviewItem {
 const reviewItems = ref<ReviewItem[] | null>(null)
 
 // 快照行携带分节 key，供 AI 输出回填与「前往设置」跳转
-const REVIEW_SNAPSHOT: { key: string; label: string; value: () => string }[] = [
-  { key: 'general', label: '自动同步', value: () => (configStore.autoSync ? '开' : '关') },
+const REVIEW_SNAPSHOT = computed<{ key: string; label: string; value: () => string }[]>(() => [
   {
     key: 'general',
-    label: '同步间隔',
-    value: () => (configStore.syncInterval === 0 ? '实时' : configStore.syncInterval + ' 分钟'),
+    label: tf('review_label_auto_sync', '自动同步'),
+    value: () => (configStore.autoSync ? tf('review_value_on', '开') : tf('review_value_off', '关')),
+  },
+  {
+    key: 'general',
+    label: tf('review_label_sync_interval', '同步间隔'),
+    value: () =>
+      configStore.syncInterval === 0
+        ? tf('review_value_realtime', '实时')
+        : tf('review_value_minutes', '{n} 分钟', { n: configStore.syncInterval }),
   },
   {
     key: 'data',
-    label: '历史上限',
-    value: () => (configStore.maxHistory >= 999999 ? '不限' : configStore.maxHistory + ' 条'),
+    label: tf('review_label_max_history', '历史上限'),
+    value: () =>
+      configStore.maxHistory >= 999999
+        ? tf('review_value_unlimited', '不限')
+        : tf('review_value_items', '{n} 条', { n: configStore.maxHistory }),
   },
-  { key: 'general', label: '图片压缩', value: () => (configStore.imageCompress ? '开' : '关') },
-  { key: 'privacy', label: '隐私模式', value: () => (configStore.privacyMode ? '开' : '关') },
-  { key: 'privacy', label: '失焦自动隐藏敏感内容', value: () => (configStore.autoBlur ? '开' : '关') },
-  { key: 'general', label: '界面语言', value: () => (currentLang.value === 'zh' ? '中文' : 'English') },
-]
+  {
+    key: 'general',
+    label: tf('review_label_image_compress', '图片压缩'),
+    value: () => (configStore.imageCompress ? tf('review_value_on', '开') : tf('review_value_off', '关')),
+  },
+  {
+    key: 'privacy',
+    label: tf('review_label_privacy_mode', '隐私模式'),
+    value: () => (configStore.privacyMode ? tf('review_value_on', '开') : tf('review_value_off', '关')),
+  },
+  {
+    key: 'privacy',
+    label: tf('review_label_auto_blur', '失焦自动隐藏敏感内容'),
+    value: () => (configStore.autoBlur ? tf('review_value_on', '开') : tf('review_value_off', '关')),
+  },
+  {
+    key: 'general',
+    label: tf('review_label_language', '界面语言'),
+    value: () => (currentLang.value === 'zh' ? '中文' : 'English'),
+  },
+])
 
 function buildReviewContext(): string {
-  return REVIEW_SNAPSHOT.map((r) => `- [${r.key}] ${r.label}: ${r.value()}`).join('\n')
+  return REVIEW_SNAPSHOT.value.map((r) => `- [${r.key}] ${r.label}: ${r.value()}`).join('\n')
 }
 
 /** 容错解析 AI 输出：剥 ```json 围栏 → 取首尾大括号；失败返回 null（降级纯文本） */

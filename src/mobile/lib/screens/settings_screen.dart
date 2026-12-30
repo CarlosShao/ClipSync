@@ -697,10 +697,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 之后的上传。说明文案为硬编码中文兜底（工单 B9 允许改动清单不含
   /// l10n arb 文件，无法新增键；与桌面端 e2e 开关语义一致）。
   Widget _buildE2eEncryptionSetting() {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return SwitchListTile(
       secondary: const Icon(Icons.enhanced_encryption),
-      title: const Text('端到端加密'),
-      subtitle: const Text('开启后新同步内容端到端加密，服务端无法全文搜索该内容'),
+      title: Text(l10n.e2eEncryptionTitle),
+      subtitle: Text(l10n.e2eEncryptionSubtitle),
       value: context.watch<SettingsProvider>().e2eEnabled,
       onChanged: (value) {
         context.read<SettingsProvider>().setE2eEnabled(value);

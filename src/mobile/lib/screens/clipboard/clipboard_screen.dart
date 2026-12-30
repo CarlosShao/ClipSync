@@ -491,7 +491,7 @@ class _ClipboardScreenState extends State<ClipboardScreen> {
               valueListenable: ClipboardProvider.privacyVeilListenable,
               builder: (context, veilOn, _) => IconButton(
                 onPressed: ClipboardProvider.togglePrivacyVeil,
-                tooltip: '隐私面纱',
+                tooltip: AppLocalizations.of(context).privacyVeil,
                 icon: Icon(
                   veilOn ? Icons.visibility_off_rounded : Icons.visibility_outlined,
                   color: veilOn

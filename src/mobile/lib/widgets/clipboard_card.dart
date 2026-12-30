@@ -809,7 +809,7 @@ class _ClipboardCardState extends State<ClipboardCard> {
       child: Text.rich(
         TextSpan(
           children: <TextSpan>[
-            TextSpan(text: '图内文字：', style: baseStyle),
+            TextSpan(text: AppLocalizations.of(context).ocrInImage, style: baseStyle),
             ...buildQueryHighlightSpans(
               ocr,
               matches ? query : null,

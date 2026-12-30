@@ -841,5 +841,9 @@
   "updateErrorDownload": "Download failed. Check your connection and retry.",
   "updateErrorTimeout": "Download timed out, please retry",
   "updateErrorInstall": "Unable to open the system installer",
-  "updateErrorUnknown": "Update failed, please try again later"
+  "updateErrorUnknown": "Update failed, please try again later",
+  "ocrInImage": "Text in image: ",
+  "privacyVeil": "Privacy veil",
+  "e2eEncryptionTitle": "End-to-end encryption",
+  "e2eEncryptionSubtitle": "New synced content is end-to-end encrypted; the server cannot full-text search it"
 }

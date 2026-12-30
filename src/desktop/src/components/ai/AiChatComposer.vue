@@ -59,7 +59,7 @@ const emit = defineEmits<{
   'set-mode': [mode: 'ask' | 'agent']
   'open-settings': []
 }>()
-const { t } = useI18n()
+const { t, tf } = useI18n()
 
 const text = ref('')
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
@@ -276,9 +276,9 @@ const usageTip = computed(() => {
   if (!props.contextUsage) return t('ai_context_usage_none', '上下文用量：暂无数据')
   const usageText = `${t('ai_context_usage', { percent: usagePercent.value, used: props.contextUsage.totalTokens, total: props.contextUsage.contextWindow })}`
   if (cacheAvailable.value) {
-    return `${usageText}\n缓存命中率：${cacheHitPercent.value}%`
+    return `${usageText}\n${tf('ai_cache_hit_rate', '缓存命中率：{percent}%', { percent: cacheHitPercent.value })}`
   }
-  return `${usageText}\n缓存：当前供应商协议不支持 prompt 缓存`
+  return `${usageText}\n${tf('ai_cache_unsupported', '缓存：当前供应商协议不支持 prompt 缓存')}`
 })
 
 function submit() {

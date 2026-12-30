@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { useI18n } from '@/composables/useI18n'
 import {
   getConversations,
   createConversation,
@@ -30,6 +31,7 @@ function mapUsage(conv: AiConversation | null | undefined): ContextUsage | null 
 }
 
 export function useAiConversations() {
+  const { t } = useI18n()
   const conversations = ref<AiConversation[]>([])
   const currentConversationId = ref<string>('')
   const loading = ref(false)
@@ -64,7 +66,7 @@ export function useAiConversations() {
     thinkingEnabled?: boolean
   }): Promise<AiConversation | null> {
     const res = await createConversation({
-      title: options.title || '新对话',
+      title: options.title || t('ai_new_chat', '新对话'),
       providerId: options.providerId,
       model: options.model,
       mode: options.mode || 'ask',

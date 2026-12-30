@@ -8,6 +8,7 @@
  */
 import { ref } from 'vue'
 import { ensureDeviceId } from './clipboardUpload'
+import { useI18n } from '@/composables/useI18n'
 
 export interface SyncLogEntry {
   dir: 'up' | 'down'
@@ -57,17 +58,18 @@ export function resetSyncLog() {
 }
 
 function kindLabel(type: string | undefined): string {
+  const { t } = useI18n()
   switch (type) {
     case 'text':
-      return '文本'
+      return t('type_text', '文本')
     case 'image':
-      return '图片'
+      return t('type_image', '图片')
     case 'file':
-      return '文件'
+      return t('type_file', '文件')
     case 'link':
-      return '链接'
+      return t('type_link', '链接')
     default:
-      return type || '文本'
+      return type || t('type_text', '文本')
   }
 }
 
@@ -107,6 +109,7 @@ function looksLikeEcho(kind: string, size: string | undefined): boolean {
 }
 
 export function useSyncLog() {
+  const { t } = useI18n()
   return {
     events,
     /** WS 下行：远端设备的新增/更新事件（本机自回声已过滤） */
@@ -127,12 +130,12 @@ export function useSyncLog() {
         dir: 'down',
         kind,
         size,
-        source: item?.source || item?.deviceName || item?.sourceDevice?.name || '云端',
+        source: item?.source || item?.deviceName || item?.sourceDevice?.name || t('sync_source_cloud', '云端'),
         ts: Date.now(),
       })
     },
     /** 本机上行：剪贴板采集/上传产生的新条目 */
-    pushLocal(payload: any, source = '本机') {
+    pushLocal(payload: any, source?: string) {
       const type = payload?.contentType || payload?.type || 'text'
       const content = payload?.content || payload?.preview || ''
       const sizeBytes = Number(payload?.contentSize) || (content ? String(content).length : 0)
@@ -140,7 +143,7 @@ export function useSyncLog() {
         dir: 'up',
         kind: kindLabel(type),
         size: humanSize(sizeBytes),
-        source,
+        source: source || useI18n().t('sync_source_local', '本机'),
         ts: Date.now(),
       })
     },

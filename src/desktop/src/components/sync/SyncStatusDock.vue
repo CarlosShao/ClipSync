@@ -4,6 +4,9 @@ import { ChevronUp, RefreshCw, Database, Wifi, WifiOff } from 'lucide-vue-next'
 import StatusMark from '@/components/fx/StatusMark.vue'
 import { getQueueSize, flushQueue } from '@/utils/offlineQueue'
 import { useSyncLog } from '@/composables/useSyncLog'
+import { useI18n } from '@/composables/useI18n'
+
+const { t, tf } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -30,7 +33,11 @@ const statusMark = computed(() =>
   state.value === 'online' ? 'done' : state.value === 'reconnecting' ? 'running' : 'failed',
 )
 const label = computed(() =>
-  state.value === 'online' ? '在线同步' : state.value === 'reconnecting' ? '重连中' : '离线',
+  state.value === 'online'
+    ? t('sync_status_online', '在线同步')
+    : state.value === 'reconnecting'
+      ? t('sync_status_reconnecting', '重连中')
+      : t('sync_status_offline', '离线'),
 )
 
 function refreshQueue() {
@@ -82,28 +89,36 @@ function formatLogTime(ts: number) {
 <template>
   <div class="sync-dock">
     <Transition name="dock-pop">
-      <div v-if="open" class="sync-dock-card" role="status" aria-label="同步状态详情">
+      <div v-if="open" class="sync-dock-card" role="status" :aria-label="tf('sync_dock_aria', '同步状态详情')">
         <div class="sync-dock-row">
           <component :is="wsConnected ? Wifi : WifiOff" :size="14" />
-          <span>WebSocket：{{ wsConnected ? (wsRegistered ? '已连接并注册' : '已连接，注册中') : '未连接（自动重连）' }}</span>
+          <span>{{
+            tf('sync_dock_ws', 'WebSocket：{status}', {
+              status: wsConnected
+                ? wsRegistered
+                  ? tf('sync_dock_ws_online', '已连接并注册')
+                  : tf('sync_dock_ws_connecting', '已连接，注册中')
+                : tf('sync_dock_ws_offline', '未连接（自动重连）'),
+            })
+          }}</span>
         </div>
         <div class="sync-dock-row">
-          <span>离线队列：{{ queueSize }} 条待同步</span>
+          <span>{{ tf('sync_dock_queue', '离线队列：{n} 条待同步', { n: queueSize }) }}</span>
           <button type="button" class="sync-dock-btn" :disabled="flushing || queueSize === 0" @click="retrySync">
             <RefreshCw :size="12" :class="{ spin: flushing }" />
-            {{ flushing ? '同步中' : '立即同步' }}
+            {{ flushing ? tf('sync_dock_syncing', '同步中') : tf('sync_dock_sync_now', '立即同步') }}
           </button>
         </div>
-        <div class="sync-dock-section">最近同步流水</div>
+        <div class="sync-dock-section">{{ tf('sync_dock_recent', '最近同步流水') }}</div>
         <ul v-if="recentLogs.length" class="sync-dock-logs">
           <li v-for="(item, i) in recentLogs" :key="`${item.ts}-${i}`">
             <span>{{ item.dir === 'up' ? '↑' : '↓' }} {{ item.kind }}{{ item.size ? ` · ${item.size}` : '' }}</span>
             <span class="sync-dock-time">{{ formatLogTime(item.ts) }}</span>
           </li>
         </ul>
-        <p v-else class="sync-dock-empty">暂无同步流水</p>
+        <p v-else class="sync-dock-empty">{{ tf('sync_dock_empty', '暂无同步流水') }}</p>
         <button type="button" class="sync-dock-link" @click="goDataSettings">
-          <Database :size="13" /> 存储与缓存设置
+          <Database :size="13" /> {{ tf('sync_dock_storage', '存储与缓存设置') }}
         </button>
       </div>
     </Transition>

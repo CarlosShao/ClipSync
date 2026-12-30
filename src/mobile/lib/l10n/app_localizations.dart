@@ -3193,6 +3193,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Update failed, please try again later'**
   String get updateErrorUnknown;
+
+  /// No description provided for @ocrInImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Text in image: '**
+  String get ocrInImage;
+
+  /// No description provided for @privacyVeil.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy veil'**
+  String get privacyVeil;
+
+  /// No description provided for @e2eEncryptionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'End-to-end encryption'**
+  String get e2eEncryptionTitle;
+
+  /// No description provided for @e2eEncryptionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New synced content is end-to-end encrypted; the server cannot full-text search it'**
+  String get e2eEncryptionSubtitle;
 }
 
 class _AppLocalizationsDelegate

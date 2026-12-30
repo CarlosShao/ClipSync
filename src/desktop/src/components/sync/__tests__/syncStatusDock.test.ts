@@ -20,10 +20,12 @@ vi.mock('@/components/fx/StatusMark.vue', () => ({
 }))
 
 import SyncStatusDock from '../SyncStatusDock.vue'
+import { useI18n } from '@/composables/useI18n'
 
 let cleanup: (() => void) | null = null
 
 beforeEach(() => {
+  useI18n().setLang('zh')
   mocks.events = ref([{ dir: 'down', kind: '文本', size: '12 B', source: '手机', ts: Date.now() }])
   mocks.getQueueSize.mockReturnValue(3)
   mocks.flushQueue.mockResolvedValue(3)

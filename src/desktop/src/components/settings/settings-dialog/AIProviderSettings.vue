@@ -41,7 +41,7 @@ import {
   type ThinkingStrength,
 } from '@/utils/aiThinking'
 
-const { t, tf, tMsg } = useI18n()
+const { t, tf, tMsg, currentLang } = useI18n()
 const toast = useSonner()
 // MA-05：feature.ai_categories（服务端 plan.features.ai_classify 能力键）桌面端消费点。
 // capabilities 快照未加载时 can() fail-open 放行，越权由服务端 requireFeature 403 权威兜底。
@@ -174,13 +174,13 @@ async function loadAllSettings() {
 }
 
 // ===== 联网搜索源（web_search 工具路由；key 加密存、不回显）=====
-const SEARCH_PROVIDER_OPTIONS = [
+const SEARCH_PROVIDER_OPTIONS = computed(() => [
   { value: 'anysearch', label: 'AnySearch' },
-  { value: 'bocha', label: '博查 Bocha' },
+  { value: 'bocha', label: currentLang.value === 'en' ? 'Bocha' : '博查 Bocha' },
   { value: 'brave', label: 'Brave Search' },
   { value: 'tavily', label: 'Tavily' },
-  { value: 'searxng', label: '自建 SearXNG' },
-]
+  { value: 'searxng', label: currentLang.value === 'en' ? 'Self-hosted SearXNG' : '自建 SearXNG' },
+])
 const searchProvider = ref('')
 const searchBaseUrl = ref('')
 const searchApiKeyInput = ref('')
@@ -188,7 +188,7 @@ const searchHasKey = ref(false)
 const searchTesting = ref(false)
 
 function searchProviderLabel(v: string) {
-  return SEARCH_PROVIDER_OPTIONS.find((o) => o.value === v)?.label || v
+  return SEARCH_PROVIDER_OPTIONS.value.find((o) => o.value === v)?.label || v
 }
 
 function onSearchProviderChange(v: string) {

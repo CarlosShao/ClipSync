@@ -515,5 +515,9 @@
   "updateErrorDownload": "下载失败，请检查网络后重试",
   "updateErrorTimeout": "下载超时，请重试",
   "updateErrorInstall": "无法拉起系统安装界面",
-  "updateErrorUnknown": "更新失败，请稍后重试"
+  "updateErrorUnknown": "更新失败，请稍后重试",
+  "ocrInImage": "图内文字：",
+  "privacyVeil": "隐私面纱",
+  "e2eEncryptionTitle": "端到端加密",
+  "e2eEncryptionSubtitle": "开启后新同步内容端到端加密，服务端无法全文搜索该内容"
 }

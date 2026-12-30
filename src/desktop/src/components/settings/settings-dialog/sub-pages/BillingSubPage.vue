@@ -118,7 +118,9 @@ async function downloadInvoice(inv: Invoice) {
       } catch {
         /* 非 JSON 错误体，忽略 */
       }
-      throw new Error(detail || tf('billing_dl_http', `下载失败（HTTP ${res.status}）`))
+      throw new Error(
+        detail || tf('billing_dl_http', '下载失败（HTTP {status}）', { status: res.status }),
+      )
     }
     // 双保险：万一中间件把响应改成了非 PDF（例如反代塞了登录页），也别存个假收据
     if (!/application\/pdf/i.test(res.headers.get('content-type') || '')) {

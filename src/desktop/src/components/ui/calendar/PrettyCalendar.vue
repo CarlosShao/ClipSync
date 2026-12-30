@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next'
+import { useI18n } from '@/composables/useI18n'
+
+const { currentLang } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -32,9 +35,30 @@ watch(
   },
 )
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
+const WEEKDAYS = computed(() =>
+  currentLang.value === 'zh'
+    ? ['日', '一', '二', '三', '四', '五', '六']
+    : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+)
 
-const MONTHS = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月']
+const MONTHS = computed(() =>
+  currentLang.value === 'zh'
+    ? ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月']
+    : [
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December',
+      ],
+)
 
 const yearRange = computed(() => {
   const start = now.getFullYear() - 10
@@ -47,7 +71,7 @@ const yearRange = computed(() => {
 })
 
 const monthLabel = computed(() => {
-  return MONTHS[viewMonth.value]
+  return MONTHS.value[viewMonth.value]
 })
 
 const days = computed(() => {

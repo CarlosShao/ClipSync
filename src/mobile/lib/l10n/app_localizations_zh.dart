@@ -1649,4 +1649,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get updateErrorUnknown => '更新失败，请稍后重试';
+
+  @override
+  String get ocrInImage => '图内文字：';
+
+  @override
+  String get privacyVeil => '隐私面纱';
+
+  @override
+  String get e2eEncryptionTitle => '端到端加密';
+
+  @override
+  String get e2eEncryptionSubtitle => '开启后新同步内容端到端加密，服务端无法全文搜索该内容';
 }

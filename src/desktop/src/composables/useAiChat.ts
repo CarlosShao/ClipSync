@@ -238,7 +238,7 @@ export function useAiChat() {
   }): Promise<AiConversation | null> {
     const p = providers.value.find((x) => x.id === selectedProviderId.value)
     const created = await conv.createNew({
-      title: options?.title || '新对话',
+      title: options?.title || t('ai_new_chat', '新对话'),
       providerId: selectedProviderId.value,
       model: selectedModel.value || p?.model || undefined,
       mode: options?.mode,
@@ -1045,7 +1045,7 @@ export function useAiChat() {
             userMsg.content
               .replace(/[\u2404].*?[\u2404]/g, '')
               .trim()
-              .slice(0, 20) || '新对话'
+              .slice(0, 20) || t('ai_new_chat', '新对话')
           conv.rename(conv.currentConversationId.value, title).catch(() => {})
         }
       }

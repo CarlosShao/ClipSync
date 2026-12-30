@@ -158,7 +158,7 @@ function truncate(str: string, max: number): string {
           </div>
           <div class="qp-footer">
             <span class="qp-count">{{ filteredItems.length }} {{ t('items_c') }}</span>
-            <button type="button" class="qp-new-btn" @click="emit('new-clip')">新建剪贴</button>
+            <button type="button" class="qp-new-btn" @click="emit('new-clip')">{{ t('new_clip') }}</button>
             <span class="kbd-pair"><kbd>↑↓</kbd> {{ t('qp_navigate') }}</span>
             <span class="kbd-pair"><kbd>↵</kbd> {{ t('qp_copy') }}</span>
             <span class="kbd-pair"><kbd>ESC</kbd> {{ t('qp_close') }}</span>

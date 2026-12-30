@@ -93,7 +93,7 @@ function handleClose() {
         />
       </div>
       <div class="img-preview-bar">
-        <span class="img-preview-label">Image</span>
+        <span class="img-preview-label">{{ tf('type_image', '图片') }}</span>
         <div class="img-preview-zoom">
           <Button
             variant="outline"

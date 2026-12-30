@@ -41,7 +41,7 @@ const emit = defineEmits<{
   'toggle-sensitive': [item: any]
 }>()
 
-const { t } = useI18n()
+const { t, tf } = useI18n()
 const { allThemes, setStyle, currentStyle } = useTheme()
 const { savePreference, loadPreferencesInto, PREF_TYPE_BY_KEY } = useNotifications()
 
@@ -207,8 +207,12 @@ watch(
     <div class="sec-list">
       <div class="sec-item sec-item--column">
         <div class="sec-label">{{ t('sec_2fa') }}</div>
-        <div class="sec-hint">两步验证由服务端会话保护，请前往安全设置完成验证与开关</div>
-        <Button size="sm" variant="default" class="mt-2" @click="goSecuritySettings">前往安全设置</Button>
+        <div class="sec-hint">
+          {{ tf('modal_sec_2fa_desc', '两步验证由服务端会话保护，请前往安全设置完成验证与开关') }}
+        </div>
+        <Button size="sm" variant="default" class="mt-2" @click="goSecuritySettings">
+          {{ tf('modal_sec_go_security', '前往安全设置') }}
+        </Button>
       </div>
     </div>
   </ModalDialog>

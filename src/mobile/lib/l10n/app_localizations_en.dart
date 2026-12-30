@@ -1724,4 +1724,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateErrorUnknown => 'Update failed, please try again later';
+
+  @override
+  String get ocrInImage => 'Text in image: ';
+
+  @override
+  String get privacyVeil => 'Privacy veil';
+
+  @override
+  String get e2eEncryptionTitle => 'End-to-end encryption';
+
+  @override
+  String get e2eEncryptionSubtitle =>
+      'New synced content is end-to-end encrypted; the server cannot full-text search it';
 }

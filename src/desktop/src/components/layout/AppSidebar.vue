@@ -186,7 +186,7 @@ async function openAdminConsole() {
     const resp = await api<{ code: number; data: { code: string; expiresIn: number } }>('POST', '/api/admin/sso/token')
     // api() 不解响应壳：resp.data 为响应体 { code, data }，真实凭据在 resp.data.data.code
     const ssoCode = resp.ok ? resp.data?.data?.code : undefined
-    if (!ssoCode) throw new Error(resp.error || 'SSO 凭据签发失败')
+    if (!ssoCode) throw new Error(resp.error || t('sso_issue_failed', 'SSO 凭据签发失败'))
     const url = new URL(adminConsoleUrl('/sso'))
     url.searchParams.set('code', ssoCode)
     openUrl(url.toString()).catch(() => {})
@@ -344,7 +344,7 @@ async function openAdminConsole() {
           </button>
           <button class="user-menu-item" @click="openAnnouncements">
             <Megaphone :size="14" />
-            <span>公告</span>
+            <span>{{ t('nav_announcements', '公告') }}</span>
             <span v-if="announcementUnreadCount > 0" class="user-menu-badge">
               {{ announcementUnreadCount > 99 ? '99+' : announcementUnreadCount }}
             </span>

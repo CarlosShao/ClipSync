@@ -266,7 +266,7 @@ async function doSendCode(phone: string) {
         captchaPayload.value = {}
         captchaOpen.value = true
       }
-      toast.show(res.error || '验证码发送失败，请稍后重试', 'error')
+      toast.show(res.error || tf('auth_send_code_failed', '验证码发送失败，请稍后重试'), 'error')
       isSendingCode.value = false
       return
     }
@@ -877,7 +877,7 @@ const isRegisterView = computed(() => authView.value === 'register')
               <button
                 v-if="oauthConfigured('github')"
                 class="social-btn"
-                title="GitHub 登录"
+                :title="tf('oauth_github_login', 'GitHub 登录')"
                 @click="openOAuth('github')"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -889,7 +889,7 @@ const isRegisterView = computed(() => authView.value === 'register')
               <button
                 v-if="oauthConfigured('microsoft')"
                 class="social-btn"
-                title="Microsoft 登录"
+                :title="tf('oauth_microsoft_login', 'Microsoft 登录')"
                 @click="openOAuth('microsoft')"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -899,7 +899,7 @@ const isRegisterView = computed(() => authView.value === 'register')
               <span
                 v-if="!oauthConfigured('github') && !oauthConfigured('microsoft')"
                 style="font-size: 12px; color: var(--text-3, #999)"
-                >第三方登录暂未开放</span
+                >{{ tf('oauth_third_party_unavailable', '第三方登录暂未开放') }}</span
               >
               <OAuthDeviceModal
                 :open="oauthOpen"
@@ -1127,7 +1127,7 @@ const isRegisterView = computed(() => authView.value === 'register')
               <button
                 v-if="oauthConfigured('github')"
                 class="social-btn"
-                title="GitHub 注册/登录"
+                :title="tf('oauth_github_signup', 'GitHub 注册/登录')"
                 @click="openOAuth('github')"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -1139,7 +1139,7 @@ const isRegisterView = computed(() => authView.value === 'register')
               <button
                 v-if="oauthConfigured('microsoft')"
                 class="social-btn"
-                title="Microsoft 注册/登录"
+                :title="tf('oauth_microsoft_signup', 'Microsoft 注册/登录')"
                 @click="openOAuth('microsoft')"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">

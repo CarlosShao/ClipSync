@@ -28,7 +28,7 @@ defineProps<{
         <div class="slide-body">
           <!-- 文案与颜色与原 DocPreviewModal 里的常量 <p style="color:var(--text-tertiary)"> 一致；
                改为模板内文本节点后不再需要（也不再允许）内联 style。 -->
-          <p v-if="slide.length === 0" class="slide-empty">(本页无可提取文本)</p>
+          <p v-if="slide.length === 0" class="slide-empty">{{ tf('ppt_empty_slide', '(本页无可提取文本)') }}</p>
           <p v-for="(line, li) in slide" :key="li">{{ line }}</p>
         </div>
       </div>

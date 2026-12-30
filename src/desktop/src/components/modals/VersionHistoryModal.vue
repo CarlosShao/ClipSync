@@ -13,7 +13,7 @@ import './modal-shared.css'
 const props = defineProps<{ showModalType: string; versionItemId?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
-const { t } = useI18n()
+const { t, tf } = useI18n()
 const toast = useSonner()
 
 const versionItems = ref<any[]>([])
@@ -182,7 +182,7 @@ async function restoreVersion(versionId: string) {
       window.dispatchEvent(new CustomEvent('clipsync:clipboard-refresh'))
       emit('close')
     } else {
-      toast.show(res.error || 'Failed to restore', 'error')
+      toast.show(res.error || tf('ver_restore_fail', '恢复失败'), 'error')
     }
   } catch (e: any) {
     toast.show(String(e), 'error')
@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
     <div class="vh-toolbar">
       <div class="vh-tabs">
         <button type="button" class="vh-tab" :class="{ active: viewMode === 'list' }" @click="switchView('list')">
-          版本列表
+          {{ tf('ver_tab_list', '版本列表') }}
         </button>
         <button
           type="button"
@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
           :disabled="versionItems.length === 0"
           @click="switchView('diff')"
         >
-          版本对比
+          {{ tf('ver_tab_diff', '版本对比') }}
         </button>
       </div>
       <div v-if="viewMode === 'diff'" class="vh-layout-toggle">
@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
           :class="{ active: layoutMode === 'inline' }"
           @click="layoutMode = 'inline'"
         >
-          行内对比
+          {{ tf('ver_layout_inline', '行内对比') }}
         </button>
         <button
           type="button"
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
           :disabled="narrowLayout"
           @click="layoutMode = 'split'"
         >
-          左右双栏
+          {{ tf('ver_layout_split', '左右双栏') }}
         </button>
       </div>
     </div>
@@ -260,10 +260,10 @@ onBeforeUnmount(() => {
           <span class="version-num">v{{ v.versionNumber }}</span>
           <span class="version-time">{{ formatVersionTime(v.createdAt) }}</span>
         </div>
-        <div v-if="!v._expanded" class="version-preview">{{ v.contentPreview || '(empty)' }}</div>
+        <div v-if="!v._expanded" class="version-preview">{{ v.contentPreview || tf('ver_empty_content', '(empty)') }}</div>
         <div v-else class="version-full">
           <div class="version-full-label">{{ t('ver_current_content') }}</div>
-          <pre class="version-code">{{ v.contentPreview || '(empty)' }}</pre>
+          <pre class="version-code">{{ v.contentPreview || tf('ver_empty_content', '(empty)') }}</pre>
           <div v-if="vi < versionItems.length - 1" class="version-diff-hint">
             {{ t('ver_diff_hint') }}: v{{ v.versionNumber }} → v{{ versionItems[vi + 1].versionNumber }}
           </div>
@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
               size="sm"
               @click="compareVersionAt(vi)"
             >
-              对比
+              {{ tf('ver_compare_btn', '对比') }}
             </Button>
             <Button
               v-if="v.versionNumber !== latestVersionNum"
@@ -298,23 +298,23 @@ onBeforeUnmount(() => {
     <div v-else ref="diffWrapRef" class="vh-diff-panel">
       <div class="vh-pickers">
         <label>
-          <span>基准 A</span>
+          <span>{{ tf('ver_base_label', '基准 A') }}</span>
           <select v-model="baseId" class="vh-select">
-            <option value="">（空 / 最初）</option>
+            <option value="">{{ tf('ver_empty_option', '（空 / 最初）') }}</option>
             <option v-for="v in versionItems" :key="v.id" :value="v.id">v{{ v.versionNumber }} · {{ formatVersionTime(v.createdAt) }}</option>
           </select>
         </label>
         <span class="vh-arrow">→</span>
         <label>
-          <span>目标 B</span>
+          <span>{{ tf('ver_target_label', '目标 B') }}</span>
           <select v-model="targetId" class="vh-select">
             <option v-for="v in versionItems" :key="v.id" :value="v.id">v{{ v.versionNumber }} · {{ formatVersionTime(v.createdAt) }}</option>
           </select>
         </label>
         <span v-if="diffResult" class="vh-stat">+{{ diffResult.added }} / -{{ diffResult.removed }}</span>
       </div>
-      <p v-if="diffResult?.truncated" class="vh-truncate-hint">文本超过 200,000 字符，仅对比前部内容</p>
-      <div v-if="detailLoading" class="modal-state">正在计算差异…</div>
+      <p v-if="diffResult?.truncated" class="vh-truncate-hint">{{ tf('ver_truncate_hint', '文本超过 200,000 字符，仅对比前部内容') }}</p>
+      <div v-if="detailLoading" class="modal-state">{{ tf('ver_computing', '正在计算差异…') }}</div>
       <div v-else-if="diffError" class="modal-state vh-error">{{ diffError }}</div>
       <div v-else-if="diffResult" class="vh-diff-body" :class="{ 'vh-diff-body--split': effectiveSplit }">
         <template v-if="!effectiveSplit">
@@ -338,8 +338,14 @@ onBeforeUnmount(() => {
 
     <ConfirmDialog
       v-model:open="confirmOpen"
-      title="确认恢复版本"
-      :message="confirmRestoreId ? `确定将 ${versionLabel(confirmRestoreId) || '所选版本'} 恢复为当前内容吗？` : ''"
+      :title="tf('ver_confirm_restore_title', '确认恢复版本')"
+      :message="
+        confirmRestoreId
+          ? tf('ver_confirm_restore_msg', '确定将 {v} 恢复为当前内容吗？', {
+              v: versionLabel(confirmRestoreId) || tf('ver_selected_version', '所选版本'),
+            })
+          : ''
+      "
       :confirm-text="t('ver_restore')"
       confirm-variant="default"
       @confirm="confirmRestore"

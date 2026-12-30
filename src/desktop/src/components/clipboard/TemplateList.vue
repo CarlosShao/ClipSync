@@ -27,7 +27,7 @@ function fmtTime(iso: string): string {
 <template>
   <!-- v2 原型（templates.html）tpl-card：头部 名称 / 正文 变量高亮 / 尾部 更新时间 + 使用/编辑/删除 -->
   <div class="tpl-grid">
-    <div v-for="tpl in templates" :key="tpl.id" class="tpl-card" title="点击编辑" @click="emit('edit', tpl)">
+    <div v-for="tpl in templates" :key="tpl.id" class="tpl-card" :title="tf('tpl_click_edit', '点击编辑')" @click="emit('edit', tpl)">
       <div class="tpl-card-head">
         <span class="tpl-card-name">{{ tpl.name }}</span>
       </div>

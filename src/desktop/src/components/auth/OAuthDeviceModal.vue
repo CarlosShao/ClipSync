@@ -19,7 +19,10 @@ import { api } from '@/api/client'
 // 用系统默认浏览器打开授权页（Tauri 命令 open_url），而不是让用户在 webview 里折腾
 import { openUrl } from '@/lib/tauri'
 import { useSonner } from '@/composables/useSonner'
+import { useI18n } from '@/composables/useI18n'
 import { githubDeviceCode as tauriGithubDeviceCode, githubDeviceToken as tauriGithubDeviceToken } from '@/lib/tauri'
+
+const { t, tf } = useI18n()
 
 const props = defineProps<{
   open: boolean
@@ -94,7 +97,7 @@ function armFlow(opts: {
   let delayMs = Math.max(opts.intervalSec, 5) * 1000 + 1000
   countdownTimer = setInterval(() => {
     secondsLeft.value = Math.max(secondsLeft.value - 1, 0)
-    if (secondsLeft.value === 0) fail('验证码已过期，请重新发起')
+    if (secondsLeft.value === 0) fail(tf('oauth_expired', '验证码已过期，请重新发起'))
   }, 1000)
   const loop = async () => {
     let slow = false
@@ -129,7 +132,9 @@ async function start() {
       const code = String(data.user_code || '')
       const deviceCode = String(data.device_code || '')
       if (!code || !deviceCode) {
-        errorText.value = String(data.error_description || data.error || '发起登录失败，请稍后重试')
+        errorText.value = String(
+          data.error_description || data.error || tf('oauth_start_failed', '发起登录失败，请稍后重试'),
+        )
         return
       }
       ghDeviceCode = deviceCode
@@ -148,7 +153,7 @@ async function start() {
     // 直接读 res.data.userCode 会永远 undefined，表现就是「一点就报发起失败」。
     const payload = (res.data?.data ?? res.data) as Record<string, unknown> | undefined
     if (!res.ok || !payload?.userCode) {
-      errorText.value = res.error || (res.data?.message as string) || '发起登录失败，请稍后重试'
+      errorText.value = res.error || (res.data?.message as string) || tf('oauth_start_failed', '发起登录失败，请稍后重试')
       return
     }
     pollToken.value = String(payload.pollToken || '')
@@ -186,19 +191,24 @@ async function pollGithubLocal(): Promise<boolean> {
     if (err === 'slow_down') return true
     if (err === 'authorization_pending') return false
     if (err === 'expired_token') {
-      fail('验证码已过期，请重新发起')
+      fail(tf('oauth_expired', '验证码已过期，请重新发起'))
       return false
     }
     if (err === 'access_denied') {
-      fail('你取消了授权')
+      fail(tf('oauth_cancelled', '你取消了授权'))
       return false
     }
-    fail(`授权失败：${String(data.error_description || err || '未知错误')}`)
+    fail(
+      tf('oauth_failed_detail', '授权失败：{err}', {
+        err: String(data.error_description || err || tf('oauth_unknown_error', '未知错误')),
+      }),
+    )
     return false
   } catch (e) {
     // 本机请求失败也别吞：连不上 GitHub 时至少要看得见原因（连 4 次失败就把提示摆到界面上）
     console.warn(`[OAuth] github 轮询 #${pollCount} 本机请求失败:`, e)
-    if (pollCount >= 4) errorText.value = `本机连接 GitHub 失败：${String(e)}`
+    if (pollCount >= 4)
+      errorText.value = tf('oauth_local_connect_failed', '本机连接 GitHub 失败：{err}', { err: String(e) })
     return false
   }
 }
@@ -209,7 +219,10 @@ async function exchangeGithubToken(accessToken: string) {
     const res = await api('POST', '/api/auth/oauth/github/exchange', { accessToken })
     const payload = (res.data?.data ?? res.data) as Record<string, unknown> | undefined
     if (!res.ok || !payload?.token) {
-      errorText.value = (res.data as { message?: string } | undefined)?.message || res.error || '登录失败，请稍后重试'
+      errorText.value =
+        (res.data as { message?: string } | undefined)?.message ||
+        res.error ||
+        tf('oauth_login_failed', '登录失败，请稍后重试')
       return
     }
     emit('authorized', {
@@ -233,7 +246,11 @@ async function poll() {
     if (!res.ok) {
       // 409/403 是终止态（过期 / 用户拒绝 / 账号停用）：服务端给了可执行的中文原因，停轮询并展示。
       // 旧实现一律 return ⇒ 用户点了「取消授权」还要空转到 15 分钟倒计时结束。
-      fail((res.data as { message?: string } | undefined)?.message || res.error || '授权失败，请重新发起')
+      fail(
+        (res.data as { message?: string } | undefined)?.message ||
+          res.error ||
+          tf('oauth_auth_failed_retry', '授权失败，请重新发起'),
+      )
       return
     }
     // ⚠️ 同 start()：poll 也是 { code, data } 壳，直接读 res.data.status 会永远 undefined
@@ -251,7 +268,7 @@ async function poll() {
       return
     }
     // 未知态（协议漂移）：停轮询并给出可执行下一步，别静默空转
-    fail('授权状态异常，请重新发起')
+    fail(tf('oauth_status_error', '授权状态异常，请重新发起'))
   } catch {
     /* 单次轮询异常不致命：等下一个周期，过期由倒计时兜住 */
   }
@@ -265,9 +282,9 @@ function fail(text: string) {
 async function copyCode() {
   try {
     await navigator.clipboard.writeText(userCode.value)
-    toast.show('验证码已复制', 'success')
+    toast.show(tf('oauth_code_copied', '验证码已复制'), 'success')
   } catch {
-    toast.show('复制失败，请手动选择', 'error')
+    toast.show(tf('oauth_copy_failed', '复制失败，请手动选择'), 'error')
   }
 }
 
@@ -279,7 +296,7 @@ function openAuthPage() {
     .then(({ openUrl }) => openUrl(verificationUri.value))
     .catch((e) => {
       console.error('[OAuth] open auth page failed:', e)
-      toast.show('打不开浏览器，请手动复制下方链接', 'error')
+      toast.show(tf('oauth_open_browser_failed', '打不开浏览器，请手动复制下方链接'), 'error')
     })
 }
 
@@ -297,41 +314,49 @@ onUnmounted(clearTimers)
 <template>
   <div v-if="open" class="oauth-mask" @click.self="emit('close')">
     <div class="oauth-card">
-      <button class="oauth-close" title="关闭" @click="emit('close')">
+      <button class="oauth-close" :title="t('close', '关闭')" @click="emit('close')">
         <X :size="16" />
       </button>
 
-      <h3 class="oauth-title">使用 {{ providerName || provider }} 登录</h3>
+      <h3 class="oauth-title">
+        {{ tf('oauth_modal_title', '使用 {provider} 登录', { provider: providerName || provider }) }}
+      </h3>
 
       <template v-if="errorText">
         <p class="oauth-error">{{ errorText }}</p>
-        <Button class="oauth-btn" @click="start">重新发起</Button>
+        <Button class="oauth-btn" @click="start">{{ tf('oauth_restart', '重新发起') }}</Button>
       </template>
 
       <template v-else-if="loading && !userCode">
-        <p class="oauth-hint">正在获取验证码…</p>
+        <p class="oauth-hint">{{ tf('oauth_fetching_code', '正在获取验证码…') }}</p>
       </template>
 
       <template v-else-if="userCode">
         <p class="oauth-hint">
-          1）点下面按钮打开 {{ providerName || provider }} 授权页；<br />
-          2）在页面里输入这个验证码：
+          {{ tf('oauth_step1', '1）点下面按钮打开 {provider} 授权页；', { provider: providerName || provider }) }}<br />
+          {{ tf('oauth_step2', '2）在页面里输入这个验证码：') }}
         </p>
         <div class="oauth-code">
           <span class="oauth-code-text">{{ userCode }}</span>
-          <button class="oauth-copy" title="复制" @click="copyCode"><Copy :size="14" /></button>
+          <button class="oauth-copy" :title="tf('oauth_copy', '复制')" @click="copyCode">
+            <Copy :size="14" />
+          </button>
         </div>
         <p class="oauth-hint">
-          3）完成后<strong>本窗口会自动登录</strong>，不用回到这里操作。
-          <span v-if="secondsLeft > 0"
-            >（{{ Math.floor(secondsLeft / 60) }}:{{ String(secondsLeft % 60).padStart(2, '0') }} 内有效）</span
-          >
+          {{ tf('oauth_step3', '3）完成后本窗口会自动登录，不用回到这里操作。') }}
+          <span v-if="secondsLeft > 0">{{
+            tf('oauth_valid_for', '（{time} 内有效）', {
+              time: `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`,
+            })
+          }}</span>
         </p>
         <p class="oauth-auto">
-          授权页已自动打开，验证码已复制到剪贴板 —— 在页面上按 Ctrl+V 粘贴即可（设备页不支持自动带码）。
+          {{ tf('oauth_auto_opened', '授权页已自动打开，验证码已复制到剪贴板 —— 在页面上按 Ctrl+V 粘贴即可（设备页不支持自动带码）。') }}
         </p>
         <p class="oauth-uri">
-          <a :href="verificationUri" target="_blank" rel="noreferrer">没打开？点这里手动打开授权页</a>
+          <a :href="verificationUri" target="_blank" rel="noreferrer">
+            {{ tf('oauth_open_manually', '没打开？点这里手动打开授权页') }}
+          </a>
         </p>
         <p class="oauth-uri">{{ verificationUri }}</p>
       </template>

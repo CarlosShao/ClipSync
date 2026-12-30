@@ -160,7 +160,15 @@ function stepAnnotation(name: string, content?: string): { text: string; ok: boo
         .split('\n')
         .map((l: string) => l.trim())
         .filter(Boolean)
-      const meaningful = lines.filter((l: string) => l !== '我已做出选择：' && !l.startsWith('【补充说明'))
+      const choicePrefixes = [t('ai_ask_prefix', '我已做出选择：'), '我已做出选择：', 'I have made my choice:']
+      const notesPrefixes = [
+        tf('ai_ask_notes_section', '【补充说明与附加要求】：'),
+        '【补充说明',
+        '[Additional notes]',
+      ]
+      const meaningful = lines.filter(
+        (l: string) => !choicePrefixes.includes(l) && !notesPrefixes.some((p) => l.startsWith(p)),
+      )
       const summary = (meaningful[0] || '').replace(/^\d+\.\s*/, '').replace(/【[^】]*】[:：]?\s*/, '')
       if (!summary) return { text: tf('ai_ask_received', '已收到用户选择'), ok: true }
       const clipped = summary.slice(0, 60) + (summary.length > 60 ? '…' : '')

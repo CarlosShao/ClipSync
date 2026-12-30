@@ -84,6 +84,15 @@ const meta = computed(() => {
   return TYPE_META[props.item?.type || 'text'] || TYPE_META.text
 })
 const isCode = computed(() => kind.value === 'code')
+const metaLabel = computed(() => {
+  if (kind.value === 'color') return t('type_color', '颜色')
+  if (kind.value === 'code') return t('type_code', '代码')
+  if (kind.value === 'link') return t('type_link', '链接')
+  const type = props.item?.type || 'text'
+  if (type === 'image') return t('type_image', '图片')
+  if (type === 'file') return t('type_file', '文件')
+  return t('type_text', '文本')
+})
 
 const formattedJson = ref<string | null>(null)
 const ocrExpanded = ref(false)
@@ -544,7 +553,7 @@ watch(
           </FxSpotlightCard>
 
           <div class="drawer-badges">
-            <span class="badge" :class="meta.badge">{{ meta.label }}</span>
+            <span class="badge" :class="meta.badge">{{ metaLabel }}</span>
             <span v-if="sizeText" class="badge b-gray">{{ sizeText }}</span>
             <span v-if="item.isFavorite" class="badge b-ok">{{ t('fav_done', '已收藏') }}</span>
           </div>
