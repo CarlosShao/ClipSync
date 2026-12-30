@@ -149,10 +149,7 @@ function closeDropdowns() {
             type="button"
             class="pc-selector"
             :class="{ 'pc-selector--active': showMonthPicker }"
-            @click.stop="
-              showMonthPicker = !showMonthPicker
-              showYearPicker = false
-            "
+            @click.stop="showMonthPicker = !showMonthPicker; showYearPicker = false"
           >
             {{ monthLabel }}
             <ChevronDown :size="12" />
@@ -175,10 +172,7 @@ function closeDropdowns() {
             type="button"
             class="pc-selector"
             :class="{ 'pc-selector--active': showYearPicker }"
-            @click.stop="
-              showYearPicker = !showYearPicker
-              showMonthPicker = false
-            "
+            @click.stop="showYearPicker = !showYearPicker; showMonthPicker = false"
           >
             {{ viewYear }}
             <ChevronDown :size="12" />

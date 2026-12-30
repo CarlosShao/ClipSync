@@ -121,9 +121,13 @@ watch(
     e2ePlain.value = ''
     const it = props.item
     if (!it || it.type === 'image' || it.type === 'file') return
-    if (!isE2eItem(it.metadata)) return
+    const e2e = isE2eItem(it.metadata)
+    // 非 E2E 但列表预览（5000 字截断）小于服务端 contentSize 时，后台静默拉全文替换展示
+    const previewLen = (it.content || it.preview || '').length
+    const truncated = Number(it.contentSize || 0) > previewLen + 16
+    if (!e2e && (!truncated || it.isProtected)) return
     const plain = await fetchFullContentDecrypted(it)
-    if (plain !== null) e2ePlain.value = plain
+    if (plain !== null && props.item?.id === it.id) e2ePlain.value = plain
   },
   { immediate: true },
 )
@@ -258,7 +262,7 @@ watch(
     const seq = ++detailImgSeq
     detailImgUrl.value = props.item?.preview && props.item.preview !== 'loading' ? props.item.preview : ''
     const item = props.item
-    if (!item || item.type !== 'image' || item.id.startsWith('local-')) return
+    if (!id || !item || item.type !== 'image' || item.id.startsWith('local-')) return
     if (item.content && isClearLocalImage(item.content)) {
       detailImgUrl.value = item.content
       return

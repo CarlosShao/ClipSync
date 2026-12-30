@@ -109,7 +109,7 @@ export function useClipboardKeyboard(options: ClipboardKeyboardOptions) {
   const focusedIndex = ref(0)
 
   function focusSearchBox() {
-    const el = document.querySelector('.search-field input') as HTMLInputElement | null
+    const el = document.querySelector('.clip-search input, .pl-search input, .search-field input') as HTMLInputElement | null
     el?.focus()
     el?.select()
   }

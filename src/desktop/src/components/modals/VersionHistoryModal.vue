@@ -113,6 +113,14 @@ function scheduleComputeDiff() {
   }, 24)
 }
 
+function compareVersionAt(index: number) {
+  const current = versionItems.value[index]
+  if (!current || versionItems.value.length === 0) return
+  baseId.value = current.id
+  targetId.value = index === 0 && versionItems.value.length > 1 ? versionItems.value[1].id : versionItems.value[0].id
+  switchView('diff')
+}
+
 function switchView(mode: 'list' | 'diff') {
   viewMode.value = mode
   if (mode === 'diff') {
@@ -267,11 +275,7 @@ onBeforeUnmount(() => {
               v-if="versionItems.length > 1"
               variant="ghost"
               size="sm"
-              @click="
-                baseId = v.id
-                targetId = vi === 0 && versionItems.length > 1 ? versionItems[1].id : versionItems[0].id
-                switchView('diff')
-              "
+              @click="compareVersionAt(vi)"
             >
               对比
             </Button>

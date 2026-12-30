@@ -858,7 +858,7 @@ html.theme-raycast.light {
    RESET & BASE
    ⚠️ 必须放进 @layer base：CSS 级联层规则是「未分层 > 已分层」，
    若这条 * 重置留在未分层区，它会压过 Tailwind utilities 层的
-   px-*/py-* 内边距工具类 —— 这正是"按钮/输入框文字贴边"顽固 bug
+   px-* 与 py-* 内边距工具类 —— 这正是"按钮/输入框文字贴边"顽固 bug
    的根因（shadcn Button 的 padding 全靠 Tailwind 类提供）。
    ============================================================ */
 @layer base {
@@ -976,7 +976,7 @@ select:focus-visible {
 /* ============================================================
    SHADCN BUTTON PADDING — 已由上面的 @layer base 修复
    根因回顾：旧的未分层 `* { padding: 0 }` 会压过 Tailwind 的
-   px-*/py-* 工具类，此前用 `button.inline-flex:not([class*='size-'])`
+   px-* 与 py-* 工具类，此前用 `button.inline-flex:not([class*='size-'])`
    加 !important 打补丁 —— 但 shadcn Button 的类串里包含
    `[&_svg]:size-4`，子串命中 `size-` 导致 :not() 永远排除掉
    所有 shadcn Button，补丁从未生效。现在 reset 已分层，

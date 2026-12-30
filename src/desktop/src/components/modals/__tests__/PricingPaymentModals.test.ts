@@ -144,7 +144,14 @@ async function enterCheckout() {
   return flow
 }
 
-const bodyText = () => document.body.textContent || ''
+const bodyText = () => {
+  // ModalDialog 现带 150ms 退场过渡：退场中的旧面板（含套餐卡 CTA「Current plan」）仍在 DOM 内，
+  // 断言只读取当前激活面板，避免退场重叠把上一屏文案算进来。
+  return Array.from(document.body.querySelectorAll<HTMLElement>('.motion-overlay'))
+    .filter((el) => !el.classList.contains('motion-overlay-leave-active') && !el.closest('.motion-overlay-leave-active'))
+    .map((el) => el.textContent || '')
+    .join('')
+}
 
 beforeEach(() => {
   document.body.innerHTML = ''

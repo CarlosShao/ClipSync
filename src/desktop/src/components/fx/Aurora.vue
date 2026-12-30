@@ -125,7 +125,7 @@ const props = withDefaults(
     speed?: number
   }>(),
   {
-    colorStops: () => DEFAULT_STOPS,
+    colorStops: () => ['#3A6BE0', '#7C6FE8', '#38BDF8'],
     amplitude: 1.0,
     blend: 0.55,
     speed: 0.65,

@@ -33,6 +33,7 @@ import ModalDialog from '@/components/ui/ModalDialog.vue'
 import MotionOverlay from '@/components/ui/MotionOverlay.vue'
 import SyncStatusDock from '@/components/sync/SyncStatusDock.vue'
 import { uploadToServer } from '@/composables/clipboardUpload'
+import { incomingDirectItem } from '@/composables/useDirectSend'
 import { useSyncLog } from '@/composables/useSyncLog'
 import { markRecentArrival } from '@/composables/clipboardState'
 import CommandPalette from '@/components/layout/CommandPalette.vue'
@@ -74,7 +75,7 @@ import {
 } from '@/utils/updateCheck'
 
 const configStore = useConfigStore()
-const { t } = useI18n()
+const { t, tf, currentLang } = useI18n()
 const clip = useClipboard()
 const device = useDevice()
 const ws = useWebSocket()
@@ -123,9 +124,13 @@ async function submitNewClip() {
   if (!text || newClipSaving.value) return
   newClipSaving.value = true
   try {
-    await uploadToServer(text, 'text')
-    showNewClipDialog.value = false
-    toast.show(t('new_clip') || '新建剪贴', 'success')
+    const ok = await uploadToServer(text, 'text')
+    if (ok) {
+      showNewClipDialog.value = false
+      toast.show(tf('new_clip_created', '剪贴已创建并同步'), 'success')
+    } else {
+      toast.show(tf('text_upload_failed', '上传失败，草稿已保留，可重试'), 'error')
+    }
   } finally {
     newClipSaving.value = false
   }
@@ -452,11 +457,23 @@ function detachWsHandler() {
 // Esc 由最高层消费（PIN > 预览 > ModalManager 弹窗 > AI 面板 > 快速粘贴 > 列表），
 // 列表快捷键在任意弹层打开时被冻结（见 useClipboardKeyboard）。
 watch(
-  [showPinDialog, previewItem, showModalType, showForgotPwd, aiSidebarOpen, showQuickPaste],
+  [
+    showPinDialog,
+    previewItem,
+    showModalType,
+    showForgotPwd,
+    aiSidebarOpen,
+    showQuickPaste,
+    showNewClipDialog,
+    showAnnouncementList,
+  ],
   () => {
     setKeyboardLayer('pin', showPinDialog.value)
     setKeyboardLayer('preview', !!previewItem.value)
-    setKeyboardLayer('modal', !!(showModalType.value || showForgotPwd.value))
+    setKeyboardLayer(
+      'modal',
+      !!(showModalType.value || showForgotPwd.value || showNewClipDialog.value || showAnnouncementList.value),
+    )
     setKeyboardLayer('ai', aiSidebarOpen.value)
     // 快速粘贴面板是全局单例：HomeView 的 showQuickPaste 是唯一真相源
     setQuickPasteOpen(showQuickPaste.value)
@@ -583,6 +600,11 @@ onMounted(async () => {
   offWsMessage = ws.onMessage((data) => {
     if (data?.type === 'new_clipboard' || data?.type === 'clipboard_updated' || data?.type === 'clipboard_favorite') {
       syncLog.pushFromWs(data)
+    }
+    if (data?.type === 'clipboard_direct' && data.item) {
+      incomingDirectItem.value = data.item
+      notifyNative(t('app_name'), tf('direct_send_received', '另一台设备向你发送了一条剪贴内容'))
+      return
     }
     if (data?.type === 'new_clipboard') {
       // 新条目滑入标记：服务端广播有两种形态——单条 item（clipboard.js / media.js /
@@ -760,7 +782,13 @@ onMounted(async () => {
   }
 })
 
+function onClipboardRefreshEvent() {
+  void clip.loadClipboardItems({ silent: true } as any)
+}
+window.addEventListener('clipsync:clipboard-refresh', onClipboardRefreshEvent)
+
 onUnmounted(() => {
+  window.removeEventListener('clipsync:clipboard-refresh', onClipboardRefreshEvent)
   if (stopPolling) stopPolling()
   startupUpdateDisposed = true
   if (startupUpdateTimer) {
@@ -791,7 +819,9 @@ function handleGlobalKeydown(e: KeyboardEvent) {
       return
     }
     if (layer === 'modal') {
-      showModalType.value = ''
+      if (showNewClipDialog.value) showNewClipDialog.value = false
+      else if (showAnnouncementList.value) showAnnouncementList.value = false
+      else showModalType.value = ''
       return
     }
     if (layer === 'ai') {
@@ -1111,6 +1141,49 @@ function confirmAction() {
     @new-clip="openNewClipDialog"
   />
 
+  <!-- 定向推送接收确认：绝不静默覆盖本机剪贴板，用户确认后才写入 -->
+  <ModalDialog
+    :open="!!incomingDirectItem"
+    :title="tf('direct_send_title', '收到设备推送的剪贴内容')"
+    max-width="480px"
+    @close="incomingDirectItem = null"
+  >
+    <p style="font-size: 12px; color: var(--text-tertiary); margin-bottom: 10px">
+      {{ tf('direct_send_preview_label', '预览内容（已同步到剪贴板历史）') }}
+    </p>
+    <div
+      style="padding: 12px; background: var(--bg-hover); border-radius: var(--radius-sm); font-size: 13px; color: var(--text-primary); max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-word"
+    >
+      {{
+        incomingDirectItem?.protectionLevel && incomingDirectItem.protectionLevel !== 'none'
+          ? tf('direct_send_protected_hint', '该条目受密码保护，确认后请按提示解锁')
+          : incomingDirectItem?.contentPreview || tf('direct_send_encrypted_hint', '该条目为加密或图片/文件内容，确认后拉取写入')
+      }}
+    </div>
+    <template #footer>
+      <button type="button" class="pin-btn-cancel" @click="incomingDirectItem = null">{{ t('cancel_btn') }}</button>
+      <button
+        type="button"
+        class="pin-btn-primary"
+        @click="
+          async () => {
+            const id = incomingDirectItem?.id
+            incomingDirectItem = null
+            if (id) {
+              const ok = await clip.autoCopyRemoteItem(id)
+              toast.show(
+                ok ? tf('direct_send_copied', '已写入本机剪贴板，可直接粘贴') : tf('direct_send_needs_open', '内容已同步到列表，点击即可复制'),
+                ok ? 'success' : 'info',
+              )
+            }
+          }
+        "
+      >
+        {{ tf('direct_send_write_btn', '写入本机剪贴板') }}
+      </button>
+    </template>
+  </ModalDialog>
+
   <!-- 新建文本剪贴弹窗（与快速粘贴历史分离） -->
   <ModalDialog
     :open="showNewClipDialog"
@@ -1122,19 +1195,30 @@ function confirmAction() {
       v-model="newClipText"
       class="new-clip-textarea"
       rows="6"
-      placeholder="输入要同步的文本内容…"
+      :placeholder="currentLang === 'en' ? 'Type text to sync…' : '输入要同步的文本内容…'"
       data-autofocus
-      @keydown.ctrl.enter="submitNewClip"
+      @keydown.enter.ctrl.prevent="submitNewClip"
+      @keydown.enter.meta.prevent="submitNewClip"
     />
     <template #footer>
-      <button type="button" class="pin-btn-cancel" @click="showNewClipDialog = false">{{ t('btn_cancel_text') }}</button>
+      <button type="button" class="pin-btn-cancel" @click="showNewClipDialog = false">
+        {{ t('cancel_btn') || (currentLang === 'en' ? 'Cancel' : '取消') }}
+      </button>
       <button
         type="button"
         class="pin-btn-primary"
         :disabled="!newClipText.trim() || newClipSaving"
         @click="submitNewClip"
       >
-        {{ newClipSaving ? '创建中…' : '创建并同步' }}
+        {{
+          newClipSaving
+            ? currentLang === 'en'
+              ? 'Creating…'
+              : '创建中…'
+            : currentLang === 'en'
+              ? 'Create & Sync'
+              : '创建并同步'
+        }}
       </button>
     </template>
   </ModalDialog>

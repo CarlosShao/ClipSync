@@ -35,6 +35,7 @@ import {
   Palette,
   Layers,
   ClipboardType,
+  Send,
 } from 'lucide-vue-next'
 
 const props = withDefaults(
@@ -63,6 +64,7 @@ const emit = defineEmits<{
   share: [item: ClipItem]
   reveal: [item: ClipItem]
   'version-history': [item: ClipItem]
+  'send-to-device': [item: ClipItem]
   'open-protection': [item: ClipItem]
   'archive-toggle': [item: ClipItem]
   'expiry-from-dropdown': [item: ClipItem, e: MouseEvent]
@@ -71,7 +73,7 @@ const emit = defineEmits<{
   'pin-toggle': [item: ClipItem]
 }>()
 
-const { t, tf } = useI18n()
+const { t, tf, currentLang } = useI18n()
 const display = useClipItemDisplay()
 const reducedMotion = useReducedMotion()
 const stack = useClipboardStack()
@@ -434,6 +436,14 @@ watch(
                 </button>
                 <button type="button" class="more-item" @click="addToStack(); emit('toggle-more', item)">
                   <Layers :size="14" />{{ tf('add_to_stack', '加入粘贴队列') }}
+                </button>
+                <button
+                  v-if="isServerItem"
+                  type="button"
+                  class="more-item"
+                  @click="emit('send-to-device', item); emit('toggle-more', item)"
+                >
+                  <Send :size="14" />{{ tf('send_to_device', currentLang === 'en' ? 'Send to device…' : '发送到设备…') }}
                 </button>
                 <button type="button" class="more-item" @click="emit('share', item)">
                   <Link :size="14" />{{ t('shared_link') }}

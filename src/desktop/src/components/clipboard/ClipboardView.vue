@@ -39,6 +39,7 @@ import ClipboardToolbar from '@/components/clipboard/ClipboardToolbar.vue'
 import ClipboardFilterPanel from '@/components/clipboard/ClipboardFilterPanel.vue'
 import ClipboardTableRow from '@/components/clipboard/ClipboardTableRow.vue'
 import ClipboardStackBar from '@/components/clipboard/ClipboardStackBar.vue'
+import SendToDeviceDialog from '@/components/clipboard/SendToDeviceDialog.vue'
 import { useClipboardStack } from '@/composables/useClipboardStack'
 import ClipDetailDrawer from '@/components/clipboard/ClipDetailDrawer.vue'
 import ClipboardContextMenu from '@/components/clipboard/ClipboardContextMenu.vue'
@@ -313,6 +314,16 @@ function reload() {
 const drawerItem = ref<ClipItem | null>(null)
 function openDrawer(item: ClipItem) {
   drawerItem.value = item
+}
+function openNewClipDialog() {
+  window.dispatchEvent(new CustomEvent('clipsync:new-clip'))
+}
+const sendDialogOpen = ref(false)
+const sendTargetItem = ref<ClipItem | null>(null)
+function openSendDialog(item: ClipItem) {
+  sendTargetItem.value = item
+  sendDialogOpen.value = true
+  ctx.closeMore()
 }
 function closeDrawer() {
   drawerItem.value = null
@@ -658,7 +669,7 @@ onUnmounted(() => {
           @summarize-today="onSummarizeToday"
           @set-view="(v: 'timeline' | 'fav' | 'archive') => (viewSeg = v)"
           @upload="upload.triggerFileUpload"
-          @new-clip="keyboard.toggleQuickPaste"
+          @new-clip="openNewClipDialog"
           @toggle-filter-panel="toggleFilterPanel"
           @batch-delete="ops.handleBatchDelete"
           @batch-unarchive="ops.handleBatchUnarchive"
@@ -839,6 +850,7 @@ onUnmounted(() => {
                     ctx.closeMore()
                   }
                 "
+                @send-to-device="openSendDialog"
                 @open-protection="
                   (item) => {
                     openProtectionDialog(item)
@@ -980,6 +992,12 @@ onUnmounted(() => {
       @toggle-fav="clip.toggleFavorite"
       @delete="onDrawerDelete"
       @ai="onDrawerAi"
+    />
+
+    <SendToDeviceDialog
+      :open="sendDialogOpen"
+      :item="sendTargetItem"
+      @close="sendDialogOpen = false"
     />
 
     <!-- AI 主动建议（#230 批量）：选中文本条目后给出收藏/分类/清理建议 -->

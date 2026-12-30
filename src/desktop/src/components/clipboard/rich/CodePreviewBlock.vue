@@ -1,11 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import hljs from 'highlight.js'
+import hljs from 'highlight.js/lib/core'
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import json from 'highlight.js/lib/languages/json'
+import python from 'highlight.js/lib/languages/python'
+import xml from 'highlight.js/lib/languages/xml'
+import rust from 'highlight.js/lib/languages/rust'
 import DOMPurify from 'dompurify'
+
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('rust', rust)
 
 const props = withDefaults(defineProps<{ code: string; maxChars?: number }>(), { maxChars: 4000 })
 
-const LANGUAGES = ['javascript', 'typescript', 'json', 'python', 'xml']
+const LANGUAGES = ['javascript', 'typescript', 'json', 'python', 'xml', 'rust']
 
 const highlighted = computed(() => {
   const raw = String(props.code || '')
