@@ -1358,6 +1358,7 @@ function confirmAction() {
   overflow: hidden;
 }
 .main-content {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;

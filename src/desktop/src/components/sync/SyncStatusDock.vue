@@ -134,7 +134,9 @@ function formatLogTime(ts: number) {
 
 <style scoped>
 .sync-dock {
-  position: fixed;
+  /* 相对 .main-content 定位（而非 fixed 视口）：AI 侧栏展开/拖宽挤压内容区时，
+     状态胶囊会随内容区右缘一起左移，不再压到 AI 发送按钮上。 */
+  position: absolute;
   right: 16px;
   bottom: 14px;
   z-index: var(--z-sticky, 20);
