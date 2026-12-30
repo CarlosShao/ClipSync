@@ -79,6 +79,10 @@ class MainActivity : FlutterFragmentActivity() {
                 "openAutoStartSettings" -> result.success(openAutoStartSettings())
                 "openAppNotificationSettings" -> result.success(openAppNotificationSettings())
                 "openNotificationListenerSettings" -> result.success(openNotificationListenerSettings())
+                "openExternalUrl" -> {
+                    val rawUrl = call.argument<String>("url")
+                    result.success(openExternalUrl(rawUrl))
+                }
                 "saveImageToAlbum" -> {
                     val bytes = call.argument<ByteArray>("bytes")
                     val fileName = call.argument<String>("fileName")
@@ -122,6 +126,21 @@ class MainActivity : FlutterFragmentActivity() {
         )
         updater.register()
         updaterChannel = updater
+    }
+
+    /** 仅允许 http/https 外部链接，防 intent:// 等恶意 scheme。 */
+    private fun openExternalUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = try { Uri.parse(rawUrl.trim()) } catch (_: Exception) { return false }
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        if (uri.host.isNullOrBlank()) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     // -------------------------------------------------------------------------

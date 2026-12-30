@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -8,7 +9,9 @@ import 'package:clipsync_mobile/l10n/app_localizations.dart';
 import 'package:clipsync_mobile/models/clipboard_item.dart';
 import 'package:clipsync_mobile/providers/clipboard_provider.dart';
 import 'package:clipsync_mobile/services/cache_service.dart';
+import 'package:clipsync_mobile/screens/clipboard/item_detail_screen.dart';
 import 'package:clipsync_mobile/utils/color_format.dart';
+import 'package:clipsync_mobile/utils/external_link.dart';
 import 'package:clipsync_mobile/widgets/clipboard_card.dart';
 
 void main() {
@@ -144,7 +147,27 @@ void main() {
       );
     });
 
-    testWidgets('链接卡：域名加粗 + 打开按钮', (tester) async {
+    test('ExternalLinkOpener 仅允许 http/https 合法 URL', () {
+      expect(ExternalLinkOpener.isSafeHttpUrl('https://example.com/a?b=1'), isTrue);
+      expect(ExternalLinkOpener.isSafeHttpUrl('http://example.com'), isTrue);
+      expect(ExternalLinkOpener.isSafeHttpUrl('intent://example.com#Intent;scheme=foo;end'), isFalse);
+      expect(ExternalLinkOpener.isSafeHttpUrl('javascript:alert(1)'), isFalse);
+      expect(ExternalLinkOpener.isSafeHttpUrl('https://'), isFalse);
+    });
+
+    testWidgets('链接卡：域名加粗 + 打开按钮调原生外部链接且不假跳详情', (tester) async {
+      final List<MethodCall> calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ExternalLinkOpener.channel, (MethodCall call) async {
+        calls.add(call);
+        if (call.method == 'openExternalUrl') return true;
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ExternalLinkOpener.channel, null);
+      });
+
       final item = ClipboardItem(
         id: 'l1',
         contentType: 'link',
@@ -155,7 +178,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('example.com'), findsWidgets);
-      expect(find.byKey(const ValueKey<String>('open-link-button')), findsOneWidget);
+      final Finder btn = find.byKey(const ValueKey<String>('open-link-button'));
+      expect(btn, findsOneWidget);
+      await tester.tap(btn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(calls.any((c) => c.method == 'openExternalUrl'), isTrue);
+      expect(find.byType(ItemDetailScreen), findsNothing);
     });
 
     testWidgets('OCR 命中高亮 + 临期倒计时徽标 + 隐私面纱切换', (tester) async {

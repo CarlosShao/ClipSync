@@ -14,6 +14,7 @@ import 'package:clipsync_mobile/services/server_config.dart';
 import 'package:clipsync_mobile/services/token_store.dart';
 import 'package:clipsync_mobile/screens/clipboard/item_detail_screen.dart';
 import 'package:clipsync_mobile/theme/app_theme.dart';
+import 'package:clipsync_mobile/utils/external_link.dart';
 import 'package:clipsync_mobile/utils/animations.dart';
 import 'package:clipsync_mobile/utils/color_format.dart';
 import 'package:clipsync_mobile/widgets/common/app_card.dart';
@@ -718,11 +719,16 @@ class _ClipboardCardState extends State<ClipboardCard> {
   }
 
   void _openLinkDetail() {
-    unawaited(Navigator.of(context).push<void>(
-      AppMotion.detailRoute<void>(
-        builder: (_) => ItemDetailScreen(item: widget.item),
-      ),
-    ));
+    final String url = widget.item.contentPreview.trim();
+    unawaited(() async {
+      final bool opened = await ExternalLinkOpener.open(url);
+      if (opened || !mounted) return;
+      await Navigator.of(context).push<void>(
+        AppMotion.detailRoute<void>(
+          builder: (_) => ItemDetailScreen(item: widget.item),
+        ),
+      );
+    }());
   }
 
   Widget _buildColorFormats(ThemeData theme, Color color) {
