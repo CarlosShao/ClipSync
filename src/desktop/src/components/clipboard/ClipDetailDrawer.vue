@@ -255,9 +255,11 @@ watch(
   () => resetImgZoom(),
 )
 
-// 行内 preview 现在是 128px 缩略图：抽屉先秒显缩略图，后台按需拉高清原图无缝替换。
-// 本地刚上传的 data: 图已是原图无需重复拉取；会话内缓存避免来回打开重复下载，卸载统一回收。
-const hiResById = new Map<string, string>()
+// 行内 preview 是 128px 缩略图：抽屉先秒显缩略图，后台按需拉高清原图无缝替换。
+// 只保留当前条目的高清图，切换/关闭抽屉立即 revoke 旧 Blob URL —— 4K 截图解码后可达数十 MB，
+// 之前最多缓存 12 张会把渲染进程内存长期撑大。
+let hiResId = ''
+let hiResUrl = ''
 const detailImgUrl = ref('')
 let detailImgSeq = 0
 
@@ -265,20 +267,43 @@ function isClearLocalImage(src: string): boolean {
   return src.startsWith('data:image')
 }
 
+function releaseHiRes() {
+  if (hiResUrl.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(hiResUrl)
+    } catch {
+      /* ignore */
+    }
+  }
+  hiResId = ''
+  hiResUrl = ''
+}
+
 watch(
   () => (props.item?.type === 'image' ? props.item.id : null),
   async (id) => {
     const seq = ++detailImgSeq
+    if (!id) {
+      releaseHiRes()
+      detailImgUrl.value = ''
+      return
+    }
     detailImgUrl.value = props.item?.preview && props.item.preview !== 'loading' ? props.item.preview : ''
     const item = props.item
-    if (!id || !item || item.type !== 'image' || item.id.startsWith('local-')) return
+    if (!item || item.type !== 'image' || item.id.startsWith('local-')) {
+      releaseHiRes()
+      return
+    }
+    if (hiResId !== id) releaseHiRes()
     if (item.content && isClearLocalImage(item.content)) {
+      releaseHiRes()
+      hiResId = id
+      hiResUrl = item.content
       detailImgUrl.value = item.content
       return
     }
-    const cached = hiResById.get(id)
-    if (cached) {
-      detailImgUrl.value = cached
+    if (hiResId === id && hiResUrl) {
+      detailImgUrl.value = hiResUrl
       return
     }
     try {
@@ -292,24 +317,21 @@ watch(
         const res = await apiBlob('GET', `/api/media/${item.id}/download`)
         if (res && res.ok) {
           const blob = await res.blob()
-          if (seq === detailImgSeq && detailImgUrl.value) {
+          if (seq === detailImgSeq) {
             const objUrl = URL.createObjectURL(blob)
-            if (hiResById.size >= 12) {
-              const firstKey = hiResById.keys().next().value
-              if (firstKey && hiResById.get(firstKey)?.startsWith('blob:')) {
-                URL.revokeObjectURL(hiResById.get(firstKey)!)
-              }
-              hiResById.delete(firstKey!)
-            }
-            hiResById.set(id, objUrl)
-            if (seq === detailImgSeq) detailImgUrl.value = objUrl
+            releaseHiRes()
+            hiResId = id
+            hiResUrl = objUrl
+            detailImgUrl.value = objUrl
             return
           }
         }
       }
-      if (dataUrl && dataUrl.startsWith('data:')) {
-        hiResById.set(id, dataUrl)
-        if (seq === detailImgSeq) detailImgUrl.value = dataUrl
+      if (dataUrl && dataUrl.startsWith('data:') && seq === detailImgSeq) {
+        releaseHiRes()
+        hiResId = id
+        hiResUrl = dataUrl
+        detailImgUrl.value = dataUrl
       }
     } catch {
       /* 拉原图失败时保留已显示的缩略图，不阻断查看 */
@@ -320,10 +342,7 @@ watch(
 
 onUnmounted(() => {
   detailImgSeq++
-  for (const url of hiResById.values()) {
-    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
-  }
-  hiResById.clear()
+  releaseHiRes()
 })
 
 const hasImg = computed(() => !!detailImgUrl.value && detailImgUrl.value !== 'loading')

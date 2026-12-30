@@ -459,23 +459,33 @@ function clearSearch() {
   min-width: 0;
 }
 .clip-online-dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--success, #22c55e);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success, #22c55e) 45%, transparent);
-  animation: clip-online-pulse 2.4s ease-out infinite;
   flex: none;
 }
-@keyframes clip-online-pulse {
+/* 用 transform/opacity 的合成层动画替代 box-shadow 动画，避免每帧触发整块重绘 */
+.clip-online-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--success, #22c55e);
+  opacity: 0.5;
+  animation: clip-online-ping 2.4s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes clip-online-ping {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success, #22c55e) 45%, transparent);
+    transform: scale(1);
+    opacity: 0.5;
   }
-  70% {
-    box-shadow: 0 0 0 6px transparent;
-  }
+  70%,
   100% {
-    box-shadow: 0 0 0 0 transparent;
+    transform: scale(2.4);
+    opacity: 0;
   }
 }
 .clip-online-text {
@@ -524,8 +534,9 @@ function clearSearch() {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .clip-online-dot {
+  .clip-online-dot::after {
     animation: none;
+    opacity: 0;
   }
   .stats-expand-enter-active,
   .stats-expand-leave-active {

@@ -155,8 +155,8 @@ function formatLogTime(ts: number) {
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--border-default);
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  backdrop-filter: blur(8px);
+  /* 常驻胶囊去掉 backdrop-filter（WebView2 下每帧离屏模糊很吃 GPU），改用近实色底 */
+  background: var(--bg-surface);
   color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;

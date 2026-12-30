@@ -161,8 +161,7 @@ async function onCopyNext() {
   min-width: 320px;
   padding: 7px 10px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  backdrop-filter: blur(14px);
+  background: var(--bg-surface);
   border: 1px solid var(--border-default);
   box-shadow: var(--shadow-pop);
   display: flex;

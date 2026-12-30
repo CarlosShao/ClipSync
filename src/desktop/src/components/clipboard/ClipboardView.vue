@@ -49,7 +49,6 @@ import { useInlineAi } from '@/composables/useInlineAi'
 import { api } from '@/api/client'
 import FxSpringCheck from '@/components/fx/FxSpringCheck.vue'
 import { vFxReveal } from '@/components/fx/fxReveal'
-import FxGradualBlur from '@/components/fx/FxGradualBlur.vue'
 import FxGlitchText from '@/components/fx/FxGlitchText.vue'
 import FxLatticeLoader from '@/components/fx/FxLatticeLoader.vue'
 import FxMagnet from '@/components/fx/FxMagnet.vue'
@@ -943,18 +942,8 @@ onUnmounted(() => {
       <!-- 粘贴队列浮动胶囊（本次会话内存有效） -->
     <ClipboardStackBar />
 
-    <!-- fx/GradualBlur：列表底沿磨砂渐隐（只在「下面还有内容」时渲染，滚到底自动撤掉） -->
-      <FxGradualBlur
-        v-if="showListFade"
-        position="bottom"
-        curve="bezier"
-        :strength="2"
-        :div-count="3"
-        height="3.25rem"
-        :opacity="0.9"
-        :z-index="12"
-        :style="{ borderRadius: '0 0 var(--radius-sm) var(--radius-sm)' }"
-      />
+      <!-- 列表底沿渐隐：用单层 CSS 渐变替代多层 backdrop-filter 模糊，避免 WebView2 GPU 每帧多遍离屏模糊 -->
+      <div v-if="showListFade" class="clip-list-fade" aria-hidden="true" />
     </div>
 
     <ClipboardContextMenu
@@ -1036,6 +1025,22 @@ onUnmounted(() => {
   flex: 1;
   overflow-y: auto;
   padding: 0;
+}
+.clip-list-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3.25rem;
+  z-index: 12;
+  pointer-events: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: linear-gradient(
+    to top,
+    var(--bg-base) 8%,
+    color-mix(in srgb, var(--bg-base) 72%, transparent) 55%,
+    transparent 100%
+  );
 }
 .clip-list {
   display: block;

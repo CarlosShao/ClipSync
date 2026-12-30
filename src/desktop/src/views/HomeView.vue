@@ -1097,7 +1097,7 @@ function confirmAction() {
         </Transition>
         <!-- 主内容区：KeepAlive 保活 + 纯入场 CSS 动画。不用外层 Transition mode="out-in"，
              避免与异步组件（defineAsyncComponent）交接时卡在离场中间态导致内容区整片空白。 -->
-        <KeepAlive :max="7">
+        <KeepAlive :max="4">
           <component
             :is="activeViewComponent"
             :key="activeViewKey"
