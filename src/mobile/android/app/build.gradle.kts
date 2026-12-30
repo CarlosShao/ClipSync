@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -7,7 +9,7 @@ plugins {
 // Release 签名配置（C3）：凭据来自 android/key.properties（不入库，见 android/.gitignore）。
 // 文件缺失时回退 debug 签名，保证 CI / 无密钥环境仍能构建而不报错。
 val keystorePropertiesFile = rootProject.file("key.properties")
-val keystoreProperties = java.util.Properties()
+val keystoreProperties = Properties()
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 if (hasReleaseKeystore) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
