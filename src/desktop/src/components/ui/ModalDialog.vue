@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, onUnmounted } from 'vue'
-import { useI18n } from '@/composables/useI18n'
+import { useId } from 'vue'
 import { X } from 'lucide-vue-next'
+import MotionOverlay from './MotionOverlay.vue'
 
-const { t } = useI18n()
-const props = withDefaults(
+withDefaults(
   defineProps<{
     open: boolean
     title?: string
@@ -13,133 +12,47 @@ const props = withDefaults(
   { maxWidth: '480px' },
 )
 const emit = defineEmits<{ close: [] }>()
-
-const modalRef = ref<HTMLElement | null>(null)
-const previousActiveElement = ref<HTMLElement | null>(null)
-
-function onBackdropClick(e: MouseEvent) {
-  if ((e.target as HTMLElement).classList.contains('modal-backdrop')) emit('close')
-}
-
-function onKeyDown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    emit('close')
-    return
-  }
-  if (e.key === 'Tab' && modalRef.value) {
-    const focusable = modalRef.value.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    )
-    if (focusable.length === 0) return
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-    if (e.shiftKey) {
-      if (document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      }
-    } else {
-      if (document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-  }
-}
-
-watch(
-  () => props.open,
-  async (isOpen) => {
-    if (isOpen) {
-      previousActiveElement.value = document.activeElement as HTMLElement
-      document.addEventListener('keydown', onKeyDown)
-      await nextTick()
-      const firstFocusable = modalRef.value?.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      )
-      firstFocusable?.focus()
-    } else {
-      document.removeEventListener('keydown', onKeyDown)
-      previousActiveElement.value?.focus()
-    }
-  },
-)
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', onKeyDown)
-})
+const titleId = `modal-title-${useId()}`
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="open" class="modal-backdrop" @click="onBackdropClick">
-      <div
-        ref="modalRef"
-        class="modal-panel"
-        role="dialog"
-        aria-modal="true"
-        :aria-labelledby="title ? 'modal-title' : undefined"
-        :style="{ maxWidth }"
-      >
-        <div v-if="title" class="modal-header">
-          <span id="modal-title" class="modal-title-text">{{ title }}</span>
-          <button class="btn-icon" @click="emit('close')">
-            <X :size="16" />
-          </button>
-        </div>
-        <div class="modal-body">
-          <slot />
-        </div>
-        <div v-if="$slots.footer" class="modal-footer">
-          <slot name="footer" />
-        </div>
-      </div>
+  <MotionOverlay
+    :open="open"
+    :max-width="maxWidth"
+    :labelled-by="title ? titleId : undefined"
+    backdrop-class="modal-backdrop"
+    panel-class="modal-panel"
+    @close="emit('close')"
+  >
+    <div v-if="title" class="modal-header">
+      <span :id="titleId" class="modal-title-text">{{ title }}</span>
+      <button type="button" class="btn-icon" aria-label="Close" @click="emit('close')">
+        <X :size="16" />
+      </button>
     </div>
-  </Teleport>
+    <div class="modal-body">
+      <slot />
+    </div>
+    <div v-if="$slots.footer" class="modal-footer">
+      <slot name="footer" />
+    </div>
+  </MotionOverlay>
 </template>
 
-<style scoped>
+<style>
 .modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
   background: var(--bg-modal-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: fadeIn 0.12s ease;
 }
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-.modal-panel {
-  width: 90vw;
+.modal-backdrop :deep(.modal-panel) {
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-modal);
-  animation: slideUp 0.15s ease;
-  max-height: 85vh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
-@keyframes slideUp {
-  from {
-    transform: translateY(10px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-.modal-header {
+.modal-backdrop .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -156,6 +69,7 @@ onUnmounted(() => {
   padding: 24px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
 }
 .modal-footer {
   display: flex;
@@ -177,7 +91,7 @@ onUnmounted(() => {
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 .btn-icon:hover {
   background: var(--bg-hover);

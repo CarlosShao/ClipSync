@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, reactive, ref, onMounted } from 'vue'
+import { watch, reactive, ref, onMounted, defineAsyncComponent } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { useTheme } from '@/composables/useTheme'
 import { useNotifications } from '@/composables/useNotifications'
@@ -7,17 +7,20 @@ import { CircleCheck, QrCode } from 'lucide-vue-next'
 import ModalDialog from '@/components/ui/ModalDialog.vue'
 import Button from '@/components/ui/button/Button.vue'
 import Switch from '@/components/ui/switch/Switch.vue'
-import QrPairingModals from '@/components/modals/QrPairingModals.vue'
 import SessionsModal from '@/components/modals/SessionsModal.vue'
-import VersionHistoryModal from '@/components/modals/VersionHistoryModal.vue'
-import BillingModal from '@/components/modals/BillingModal.vue'
-import PricingPaymentModals from '@/components/modals/PricingPaymentModals.vue'
-import ForgotPasswordModal from '@/components/modals/ForgotPasswordModal.vue'
-import ImagePreviewModal from '@/components/modals/ImagePreviewModal.vue'
-import DocPreviewModal from '@/components/modals/DocPreviewModal.vue'
 import ShortcutsModal from '@/components/modals/ShortcutsModal.vue'
 import FeedbackModal from '@/components/modals/FeedbackModal.vue'
+import ForgotPasswordModal from '@/components/modals/ForgotPasswordModal.vue'
+import VersionHistoryModal from '@/components/modals/VersionHistoryModal.vue'
 import './modal-shared.css'
+
+// 重型子弹窗按激活类型首次打开后锁存挂载（ever-opened set）：
+// 首次未打开不实例化、不拉 chunk；关闭后保持挂载让内部 ModalDialog 的退场动画完整播完。
+const QrPairingModals = defineAsyncComponent(() => import('@/components/modals/QrPairingModals.vue'))
+const PricingPaymentModals = defineAsyncComponent(() => import('@/components/modals/PricingPaymentModals.vue'))
+const BillingModal = defineAsyncComponent(() => import('@/components/modals/BillingModal.vue'))
+const ImagePreviewModal = defineAsyncComponent(() => import('@/components/modals/ImagePreviewModal.vue'))
+const DocPreviewModal = defineAsyncComponent(() => import('@/components/modals/DocPreviewModal.vue'))
 
 const props = defineProps<{
   showModalType: string
@@ -42,8 +45,6 @@ const { t } = useI18n()
 const { allThemes, setStyle, currentStyle } = useTheme()
 const { savePreference, loadPreferencesInto, PREF_TYPE_BY_KEY } = useNotifications()
 
-// 应用版本号动态获取（此前 updates 弹窗硬编码 v2.4.1，与实际版本不符属假信息 C7）。
-// 浏览器环境下 @tauri-apps/api 不可用，动态 import + catch 兜底为空显示 "—"。
 const appVersion = ref('')
 onMounted(async () => {
   try {
@@ -54,20 +55,81 @@ onMounted(async () => {
   }
 })
 
-// ===== Security & Notification Preferences (persisted to localStorage) =====
-// security 与 notifications 两个弹窗共享此状态，故保留在编排层
+// 各类弹窗的首次激活锁存：切换其它弹窗时不互相触发重新挂载，但关闭时保留实例播退场
+const everTypes = reactive<Record<string, boolean>>({})
+watch(
+  () => props.showModalType,
+  (type) => {
+    if (type) everTypes[type] = true
+  },
+  { immediate: true },
+)
+const imageEver = ref(false)
+const docEver = ref(false)
+watch(
+  () => [props.previewType, props.previewItem] as const,
+  ([type, item]) => {
+    if (!item) return
+    if (type === 'image') imageEver.value = true
+    if (type === 'text' || type === 'file') docEver.value = true
+  },
+  { immediate: true },
+)
+
+const showQrGroup = computedEver(['pair-generate', 'pair-scan'])
+const showPricingGroup = computedEver(['pricing', 'checkout', 'payment-result'])
+const showBillingGroup = computedEver(['billing'])
+function computedEver(types: string[]) {
+  return () => types.some((k) => everTypes[k])
+}
+
+// 主题缩略图：按每个主题明确映射 bg/surface/text/accent 四色，兼容 allThemes 任意长度与新增 4 皮肤
+const THEME_PALETTES: Record<string, { bg: string; surface: string; text: string; accent: string }> = {
+  clearline: { bg: '#F6F8FB', surface: '#FFFFFF', text: '#1A2233', accent: '#3A6BE0' },
+  obsidian: { bg: '#0E1016', surface: '#171B26', text: '#EEF2F8', accent: '#7C9CFF' },
+  paper: { bg: '#F6F3EC', surface: '#FFFDF9', text: '#2E2A24', accent: '#C2703D' },
+  mono: { bg: '#FAFAFA', surface: '#FFFFFF', text: '#111111', accent: '#18181B' },
+  vercel: { bg: '#FAFAFA', surface: '#FFFFFF', text: '#111111', accent: '#2563EB' },
+  clipsync: { bg: '#F8F7FF', surface: '#FFFFFF', text: '#1E1B4B', accent: '#6366F1' },
+  notion: { bg: '#F7F6F3', surface: '#FFFFFF', text: '#2B2B28', accent: '#2383E2' },
+  linear: { bg: '#08090A', surface: '#141518', text: '#F4F5F6', accent: '#5E6AD2' },
+  apple: { bg: '#F5F5F7', surface: '#FFFFFF', text: '#1D1D1F', accent: '#007AFF' },
+  raycast: { bg: '#07080A', surface: '#1B1C1E', text: '#F5F5F7', accent: '#FF6363' },
+  arc: { bg: '#F7F3FF', surface: '#FFFFFF', text: '#201A33', accent: '#8B5CF6' },
+}
+function themePreviewStyle(value: string) {
+  const p = THEME_PALETTES[value] || THEME_PALETTES.clearline
+  return {
+    background: `linear-gradient(135deg, ${p.bg} 0%, ${p.surface} 100%)`,
+    color: p.text,
+    borderColor: p.surface,
+  }
+}
+function themeAccentStyle(value: string) {
+  const p = THEME_PALETTES[value] || THEME_PALETTES.clearline
+  return { backgroundColor: p.accent }
+}
+
+function goSecuritySettings() {
+  const payload = { section: 'privacy', subPage: 'security' }
+  try {
+    sessionStorage.setItem('clipsync-pending-settings-section', JSON.stringify(payload))
+  } catch {
+    /* ignore */
+  }
+  window.dispatchEvent(new CustomEvent('clipsync:open-settings-section', { detail: payload }))
+  emit('close-modal')
+}
+
+// 通知偏好：去掉 twoFA 与 loginNotification（均未接后端 PREF_TYPE_BY_KEY），只保留 4 个真实后端同步开关
 const SEC_NOTIF_KEY = 'clipsync-sec-notif'
 interface SecNotifPrefs {
-  twoFA: boolean
-  loginNotification: boolean
   nfNewDevice: boolean
   nfSyncDone: boolean
   nfSecurity: boolean
   nfUpdates: boolean
 }
 const defaultSecNotif: SecNotifPrefs = {
-  twoFA: false,
-  loginNotification: true,
   nfNewDevice: true,
   nfSyncDone: true,
   nfSecurity: true,
@@ -76,7 +138,15 @@ const defaultSecNotif: SecNotifPrefs = {
 function loadSecNotif(): SecNotifPrefs {
   try {
     const raw = localStorage.getItem(SEC_NOTIF_KEY)
-    if (raw) return { ...defaultSecNotif, ...JSON.parse(raw) }
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      return {
+        nfNewDevice: parsed.nfNewDevice ?? true,
+        nfSyncDone: parsed.nfSyncDone ?? true,
+        nfSecurity: parsed.nfSecurity ?? true,
+        nfUpdates: parsed.nfUpdates ?? true,
+      }
+    }
   } catch {
     /* ignore */
   }
@@ -85,15 +155,12 @@ function loadSecNotif(): SecNotifPrefs {
 function saveSecNotif(partial: Partial<SecNotifPrefs>) {
   Object.assign(secNotif, partial)
   localStorage.setItem(SEC_NOTIF_KEY, JSON.stringify({ ...secNotif }))
-  // 通知类开关同步到后端（其余安全开关如 2FA 仅本地）
   Object.keys(partial).forEach((key) => {
     if (key in PREF_TYPE_BY_KEY) savePreference(key, (partial as any)[key])
   })
 }
-// Initialize from localStorage immediately (before any render)
 const secNotif = reactive(loadSecNotif())
 
-// 打开通知弹窗时从后端拉取最新偏好（其余弹窗的自动加载由各子组件 immediate watch 处理）
 watch(
   () => props.showModalType,
   (type) => {
@@ -105,12 +172,7 @@ watch(
 
 <template>
   <!-- Theme -->
-  <ModalDialog
-    :open="showModalType === 'themes'"
-    :title="t('modal_themes')"
-    max-width="520px"
-    @close="emit('close-modal')"
-  >
+  <ModalDialog :open="showModalType === 'themes'" :title="t('modal_themes')" max-width="520px" @close="emit('close-modal')">
     <div class="theme-grid">
       <div
         v-for="th in allThemes"
@@ -123,38 +185,16 @@ watch(
           }
         "
       >
-        <div
-          class="theme-preview"
-          :style="{
-            background:
-              th.value === 'vercel'
-                ? 'linear-gradient(135deg,#FAFAFA 0%,#E5E5E5 100%)'
-                : th.value === 'clipsync'
-                  ? 'linear-gradient(135deg,#6366F1 0%,#A78BFA 100%)'
-                  : th.value === 'notion'
-                    ? 'linear-gradient(135deg,#FFFFFF 0%,#EBF4FF 100%)'
-                    : th.value === 'linear'
-                      ? 'linear-gradient(135deg,#0A0A0A 0%,#1a162d 100%)'
-                      : th.value === 'apple'
-                        ? 'linear-gradient(135deg,#F5F5F7 0%,#E5F1FF 100%)'
-                        : th.value === 'raycast'
-                          ? 'linear-gradient(135deg,#07080a 0%,#1b1c1e 100%)'
-                          : 'linear-gradient(135deg,#FEFEFE 0%,#F3EEFF 100%)',
-            color: ['notion', 'apple', 'vercel', 'arc'].includes(th.value) ? '#111' : '#fff',
-            border: th.value === 'notion' ? '1px solid #E8E7E3' : 'none',
-          }"
-        >
-          {{ th.value === 'vercel' ? 'Vercel ★' : th.label }}
+        <div class="theme-preview" :style="themePreviewStyle(th.value)">
+          <span class="theme-preview-dot" :style="themeAccentStyle(th.value)" />
+          <span>{{ th.label }}</span>
         </div>
         <div class="theme-name">{{ th.label }}</div>
       </div>
     </div>
   </ModalDialog>
 
-  <!-- Shortcuts -->
   <ShortcutsModal :show-modal-type="showModalType" @close="emit('close-modal')" />
-
-  <!-- Sessions -->
   <SessionsModal :show-modal-type="showModalType" @close="emit('close-modal')" />
 
   <!-- Security -->
@@ -165,43 +205,25 @@ watch(
     @close="emit('close-modal')"
   >
     <div class="sec-list">
-      <div class="sec-item">
-        <div>
-          <div class="sec-label">{{ t('sec_2fa') }}</div>
-          <div class="sec-hint">{{ t('sec_2fa_h') }}</div>
-        </div>
-        <Switch :model-value="secNotif.twoFA" @update:model-value="(v: boolean) => saveSecNotif({ twoFA: v })" />
+      <div class="sec-item sec-item--column">
+        <div class="sec-label">{{ t('sec_2fa') }}</div>
+        <div class="sec-hint">两步验证由服务端会话保护，请前往安全设置完成验证与开关</div>
+        <Button size="sm" variant="default" class="mt-2" @click="goSecuritySettings">前往安全设置</Button>
       </div>
-      <div class="sec-item">
-        <div>
-          <div class="sec-label">{{ t('sec_login_notif') }}</div>
-          <div class="sec-hint">{{ t('sec_login_notif_h') }}</div>
-        </div>
-        <Switch
-          :model-value="secNotif.loginNotification"
-          @update:model-value="(v: boolean) => saveSecNotif({ loginNotification: v })"
-        />
-      </div>
-      <!-- E2EE 占位开关已移除（决策 D1 摘牌）：不再保留"看起来能用、实际永远关闭"的假入口 -->
     </div>
   </ModalDialog>
 
-  <!-- Pricing / Payment / Result -->
   <PricingPaymentModals
+    v-if="showPricingGroup()"
     :show-modal-type="showModalType"
     @close="emit('close-modal')"
     @switch-modal="(type) => emit('switch-modal', type)"
   />
-
-  <!--
-    cancel-subscription 弹窗已移除（订阅 UI 重做）：本产品**没有自动续费**（个体户资质
-    开不了支付宝商家扣款），"取消订阅"没有可取消的对象；原弹窗只有一个点了只弹
-    「功能建设中」的 destructive 按钮，属误导性 UI。套餐管理（升级/退款）在个人资料页，
-    见 components/settings/ProfileView.vue。
-  -->
-
-  <!-- Billing / Invoices -->
-  <BillingModal :show-modal-type="showModalType" @close="emit('close-modal')" />
+  <BillingModal
+    v-if="showBillingGroup()"
+    :show-modal-type="showModalType"
+    @close="emit('close-modal')"
+  />
 
   <!-- Notifications -->
   <ModalDialog
@@ -254,13 +276,7 @@ watch(
     </div>
   </ModalDialog>
 
-  <!-- Updates -->
-  <ModalDialog
-    :open="showModalType === 'updates'"
-    :title="t('upd_title')"
-    max-width="420px"
-    @close="emit('close-modal')"
-  >
+  <ModalDialog :open="showModalType === 'updates'" :title="t('upd_title')" max-width="420px" @close="emit('close-modal')">
     <div class="upd-box">
       <CircleCheck :size="48" class="upd-ico" />
       <h3 class="upd-title">{{ t('upd_uptodate') }}</h3>
@@ -276,20 +292,17 @@ watch(
     </div>
   </ModalDialog>
 
-  <!-- Feedback -->
   <FeedbackModal :show-modal-type="showModalType" @close="emit('close-modal')" />
-
-  <!-- Export 弹窗挂载已移除（B9）：全应用无任何入口把 showModalType 置为 'export'
-       （数据导出入口走设置页 ExportSubPage），保留挂载等于留一个永远打不开的死弹窗。 -->
-
-  <!-- Forgot Password -->
   <ForgotPasswordModal :open="!!showForgotPwd" @close="emit('close-forgot-pwd')" />
 
-  <!-- Image Preview -->
-  <ImagePreviewModal :preview-item="previewItem" :preview-type="previewType" @close="emit('close-preview')" />
-
-  <!-- Text / Document / File Detail -->
+  <ImagePreviewModal
+    v-if="imageEver"
+    :preview-item="previewItem"
+    :preview-type="previewType"
+    @close="emit('close-preview')"
+  />
   <DocPreviewModal
+    v-if="docEver"
     :preview-item="previewItem"
     :preview-type="previewType"
     @close="emit('close-preview')"
@@ -298,7 +311,6 @@ watch(
     @toggle-sensitive="(item) => emit('toggle-sensitive', item)"
   />
 
-  <!-- Add Device -->
   <ModalDialog
     :open="showModalType === 'add-device'"
     :title="t('modal_add_device')"
@@ -313,10 +325,12 @@ watch(
     </div>
   </ModalDialog>
 
-  <!-- QR Pairing: Generate + Scan -->
-  <QrPairingModals :show-modal-type="showModalType" @close="emit('close-modal')" />
+  <QrPairingModals
+    v-if="showQrGroup()"
+    :show-modal-type="showModalType"
+    @close="emit('close-modal')"
+  />
 
-  <!-- Confirm -->
   <ModalDialog
     :open="showModalType === 'confirm'"
     :title="t('confirm_title')"
@@ -330,8 +344,11 @@ watch(
     </template>
   </ModalDialog>
 
-  <!-- Version History -->
-  <VersionHistoryModal :show-modal-type="showModalType" :version-item-id="versionItemId" @close="emit('close-modal')" />
+  <VersionHistoryModal
+    :show-modal-type="showModalType"
+    :version-item-id="versionItemId"
+    @close="emit('close-modal')"
+  />
 </template>
 
 <style scoped>
@@ -347,12 +364,20 @@ watch(
 .theme-preview {
   height: 80px;
   border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   margin-bottom: 6px;
+}
+.theme-preview-dot {
+  width: 22px;
+  height: 6px;
+  border-radius: 999px;
 }
 .theme-name {
   font-size: 12px;
@@ -362,7 +387,6 @@ watch(
   color: var(--accent);
   font-weight: 500;
 }
-
 .sec-list {
   display: flex;
   flex-direction: column;
@@ -379,6 +403,11 @@ watch(
 .sec-item:last-child {
   border-bottom: none;
 }
+.sec-item--column {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 .sec-label {
   font-size: 13px;
   font-weight: 500;
@@ -388,8 +417,6 @@ watch(
   color: var(--text-tertiary);
   margin-top: 2px;
 }
-
-/* Updates */
 .upd-box {
   text-align: center;
   padding: 16px 0;
@@ -427,8 +454,6 @@ watch(
   font-weight: 600;
   margin-bottom: 4px;
 }
-
-/* Add device */
 .add-device-qr {
   width: 120px;
   height: 120px;
@@ -442,8 +467,6 @@ watch(
 .add-device-ico {
   color: var(--text-tertiary);
 }
-
-/* Confirm */
 .confirm-body {
   font-size: 14px;
   line-height: 1.6;
