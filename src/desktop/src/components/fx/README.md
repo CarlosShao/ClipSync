@@ -25,7 +25,7 @@
 
 | 文件 | 来源 | 依赖 | reduce-motion 与清理改造点 | 使用位置 |
 | --- | --- | --- | --- | --- |
-| `StatusMark.vue`（本批接入） | `Micro/StatusMark` | 零重型依赖 | 接 `useReducedMotion`：空闲虚线环/同步旋转弧/完成勾在减少动画下静止显示 | 同步状态 `SyncStatusDock`（T6 挂载） |
+| `StatusMark.vue`（本批接入） | `Micro/StatusMark` | 零重型依赖 | 接 `useReducedMotion`：空闲虚线环/同步旋转弧/完成勾在减少动画下静止显示 | 同步状态 `SyncStatusDock`（`HomeView` 挂载） |
 | `BlurText.vue`（本批接入） | `TextAnimations/BlurText` | 零重型依赖 | 接 `useReducedMotion`：低强度一次性 blur + opacity 显影，reduced 直接静态文本 | 品牌短句/特定标题（T4） |
 | `HoldButton.vue`（本批接入） | `Micro/HoldButton` | 零重型依赖 | 接 `useReducedMotion`：长按液面填充，reduced 下点击二段确认，保留键盘可达与 timer 清理 | 危险/确认操作（各消费方按需引入） |
 | `PulseHeart.vue` | `Micro/PulseHeart` | `lucide-vue-next`（上游 hugeicons 心形改为 Star/Heart） | 接 `./useReducedMotion`：一次性 star 缩放 + 扩散环，reduced 仅静态填充切换；props 支持 `active`/`liked`、`size`，emit `update:active`/`change`/`click`；清理 timer/rAF | 收藏星标通用封装（SPEC §9.3，供主会话集成） |
@@ -103,14 +103,14 @@
 
 | 模块 | 状态 | 已接内容 |
 | --- | --- | --- |
-| 登录页 | ✅ 完成 | `Waves` 背景、`StarBorder` 主 CTA、`DecryptedText` 品牌字 |
-| 剪贴板 | ✅ 完成 | 见上「剪切板模块」表 |
+| 登录页 | ✅ 完成 | 右侧品牌区懒加载 `Aurora` 极光（ogl 独立 chunk）+ scrim + 一次性 blur 显影，左侧保留原表单交互 |
+| 剪贴板 | ✅ 完成 | 实时状态细带（统计卡可展开）+ 行内一键复制 + 到达一次性流光 + 代码/色票/链接/OCR 富卡 |
 | 收藏页 | ✅ 完成 | 见上「收藏页」表 |
-| 左侧边栏 / 设置页子导航 / AI 侧栏 | ✅ 完成 | `FxSelectionRing`（`fill`，`axis` 默认 y） |
-| 模板库 / 设备 / 通知 | ✅ 完成 | `FxSelectionRing`（模板用 `ring`，设备/通知 hover 驱动） |
-| 快捷粘贴浮窗（QuickPaste） | ⬜ 待接 | ⚠ 面板 <300ms 就要出结果，**环境类/大位移动效一律不上**；只考虑空态/加载态微动效 |
-| 模板编辑/生成弹窗、版本历史、AI 消息流 | ⬜ 待接 | 候选：弹窗入场（已有 `modal-*` 关键帧）、AI 流式光标的既有实现 |
-| 定价/账单/设备配对弹窗 | ⬜ 待接 | 优先级最低 |
+| 左侧边栏 / 设置页子导航 / AI 侧栏 | ✅ 完成 | `FxSelectionRing`（`fill`，`axis` 默认 y）+ `HomeView` `KeepAlive` 子页切换过渡 |
+| 模板库 / 设备 / 通知 | ✅ 完成 | `FxSelectionRing`（模板用 `ring`，设备/通知 hover 驱动）+ 子页保活 |
+| 快捷粘贴浮窗（QuickPaste） | ✅ 已统一 | 桌面 Tauri 环境统一走独立常驻 Spotlight 浮窗（激活去抖、服务端搜索、尺寸比对跳过 setSize），非 Tauri 回退本地 `QuickPastePanel`（Lucide 图标 + Transition） |
+| 全站弹窗 / 确认框 / PIN / 公告 / 右键与行内菜单 | ✅ 完成 | 基于 `MotionOverlay` 统一进出场过渡（保留 reduced-motion 退化、Esc 栈顶消费与焦点归还） |
+| 版本历史 / 同步状态 | ✅ 完成 | `VersionHistoryModal` 自实现 LCS 行 Diff（inline/split）+ `SyncStatusDock` 使用 `StatusMark` |
 
 ### 下一批要接时先读这 5 条（都是踩过的坑）
 
