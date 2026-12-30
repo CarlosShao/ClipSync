@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onUnmounted } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import type { ClipItem } from '@/composables/useClipboard'
 import { getCachedContent } from '@/composables/clipboardCache'
 import { useImageZoom } from '@/composables/useImageZoom'
 import { openUrl } from '@/lib/tauri'
+import { api, apiBlob } from '@/api/client'
+import { decryptIfE2e } from '@/composables/clipboardLoad'
 import { useSonner } from '@/composables/useSonner'
 import InlineAiCard from '@/components/ai/InlineAiCard.vue'
 import { useInlineAi } from '@/composables/useInlineAi'
@@ -240,10 +242,81 @@ watch(
   () => resetImgZoom(),
 )
 
-const hasImg = computed(() => !!props.item?.preview && props.item?.preview !== 'loading')
+// 行内 preview 现在是 128px 缩略图：抽屉先秒显缩略图，后台按需拉高清原图无缝替换。
+// 本地刚上传的 data: 图已是原图无需重复拉取；会话内缓存避免来回打开重复下载，卸载统一回收。
+const hiResById = new Map<string, string>()
+const detailImgUrl = ref('')
+let detailImgSeq = 0
+
+function isClearLocalImage(src: string): boolean {
+  return src.startsWith('data:image')
+}
+
+watch(
+  () => (props.item?.type === 'image' ? props.item.id : null),
+  async (id) => {
+    const seq = ++detailImgSeq
+    detailImgUrl.value = props.item?.preview && props.item.preview !== 'loading' ? props.item.preview : ''
+    const item = props.item
+    if (!item || item.type !== 'image' || item.id.startsWith('local-')) return
+    if (item.content && isClearLocalImage(item.content)) {
+      detailImgUrl.value = item.content
+      return
+    }
+    const cached = hiResById.get(id)
+    if (cached) {
+      detailImgUrl.value = cached
+      return
+    }
+    try {
+      let dataUrl = ''
+      if (isE2eItem(item.metadata)) {
+        const res = await api<{ contentEncrypted?: string; metadata?: unknown }>('GET', `/api/clipboard/${item.id}`)
+        if (res.ok && res.data?.contentEncrypted) {
+          dataUrl = (await decryptIfE2e(res.data.contentEncrypted, res.data.metadata ?? item.metadata)) || ''
+        }
+      } else {
+        const res = await apiBlob('GET', `/api/media/${item.id}/download`)
+        if (res && res.ok) {
+          const blob = await res.blob()
+          if (seq === detailImgSeq && detailImgUrl.value) {
+            const objUrl = URL.createObjectURL(blob)
+            if (hiResById.size >= 12) {
+              const firstKey = hiResById.keys().next().value
+              if (firstKey && hiResById.get(firstKey)?.startsWith('blob:')) {
+                URL.revokeObjectURL(hiResById.get(firstKey)!)
+              }
+              hiResById.delete(firstKey!)
+            }
+            hiResById.set(id, objUrl)
+            if (seq === detailImgSeq) detailImgUrl.value = objUrl
+            return
+          }
+        }
+      }
+      if (dataUrl && dataUrl.startsWith('data:')) {
+        hiResById.set(id, dataUrl)
+        if (seq === detailImgSeq) detailImgUrl.value = dataUrl
+      }
+    } catch {
+      /* 拉原图失败时保留已显示的缩略图，不阻断查看 */
+    }
+  },
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  detailImgSeq++
+  for (const url of hiResById.values()) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
+  hiResById.clear()
+})
+
+const hasImg = computed(() => !!detailImgUrl.value && detailImgUrl.value !== 'loading')
 
 async function downloadImage() {
-  const src = props.item?.preview || props.item?.content
+  const src = detailImgUrl.value || props.item?.content || props.item?.preview
   if (!src) return
   if ('showSaveFilePicker' in window) {
     try {
@@ -354,7 +427,7 @@ watch(
               @pointercancel="onImgPointerUp"
             >
               <img
-                :src="item.preview"
+                :src="detailImgUrl"
                 alt=""
                 draggable="false"
                 :style="{
