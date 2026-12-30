@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { useI18n } from '@/composables/useI18n'
-import { useTheme } from '@/composables/useTheme'
+import { useTheme, themeSwatches, type AccentColor, type CanonicalThemeStyle } from '@/composables/useTheme'
 import type { ThemeStyle } from '@/types'
 import { Check, Monitor } from 'lucide-vue-next'
 
-const { t, tf } = useI18n()
-const { currentStyle, currentMode, allThemes, setStyle, setMode } = useTheme()
+const { t, tf, currentLang } = useI18n()
+const { currentStyle, currentAccent, currentMode, allThemes, accentOptions, setStyle, setMode, setAccent } = useTheme()
 const emit = defineEmits<{ back: [] }>()
 
-const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string }> = {
-  clearline: { bg: 'linear-gradient(135deg,#FFFFFF 0%,#EAF0FD 100%)', text: '#2F5BCC', border: '1px solid #E4E6EB' },
-  vercel: { bg: 'linear-gradient(135deg,#FAFAFA 0%,#E5E5E5 100%)', text: '#111', border: '1px solid #E5E5E5' },
-  clipsync: { bg: 'linear-gradient(135deg,#6366F1 0%,#A78BFA 100%)', text: '#fff' },
-  notion: { bg: 'linear-gradient(135deg,#FFFFFF 0%,#EBF4FF 100%)', text: '#37352F', border: '1px solid #E8E7E3' },
-  linear: { bg: 'linear-gradient(135deg,#0A0A0A 0%,#1a162d 100%)', text: '#fff' },
-  apple: { bg: 'linear-gradient(135deg,#F5F5F7 0%,#E5F1FF 100%)', text: '#1D1D1F' },
-  raycast: { bg: 'linear-gradient(135deg,#07080a 0%,#1b1c1e 100%)', text: '#fff' },
-  arc: { bg: 'linear-gradient(135deg,#FEFEFE 0%,#F3EEFF 100%)', text: '#1A1A2E' },
+const ACCENT_HEX: Record<Exclude<AccentColor, 'default'>, string> = {
+  blue: '#2F66E3',
+  violet: '#6D4AE8',
+  emerald: '#0E8A64',
+  amber: '#D98A16',
+  graphite: '#27272A',
+}
+function swatchFor(value: ThemeStyle) {
+  return themeSwatches[(value in themeSwatches ? value : 'clearline') as CanonicalThemeStyle]
+}
+function accentSwatchColor(opt: AccentColor) {
+  return opt === 'default' ? 'var(--accent)' : ACCENT_HEX[opt]
 }
 </script>
 
@@ -24,14 +27,13 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
   <div>
     <h3 class="sp-title">{{ t('sg_theme') }}</h3>
     <p class="sp-desc">{{ t('sg_theme_h') }}</p>
-    <!-- Follow-system mode: prominent card at the top, same active style as theme cards -->
     <div class="theme-card mode-card" :class="{ active: currentMode === 'system' }" @click="setMode('system')">
       <div class="theme-preview mode-preview">
         <Monitor :size="18" />
         <span class="mode-preview-text">{{ tf('mode_system', '跟随系统') }}</span>
       </div>
       <div class="theme-name">
-        {{ tf('mode_system_desc', '自动跟随操作系统的亮暗偏好') }}
+        {{ currentLang === 'en' ? 'Automatically match OS light/dark preference' : '自动跟随操作系统的亮暗偏好' }}
         <Check v-if="currentMode === 'system'" :size="14" class="theme-check" />
       </div>
     </div>
@@ -43,15 +45,11 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
         :class="{ active: currentStyle === theme.value }"
         @click="setStyle(theme.value as ThemeStyle)"
       >
-        <div
-          class="theme-preview"
-          :style="{
-            background: gradients[theme.value]?.bg,
-            color: gradients[theme.value]?.text,
-            border: gradients[theme.value]?.border || 'none',
-          }"
-        >
-          {{ theme.value === 'vercel' ? 'Vercel ★' : theme.label }}
+        <div class="theme-preview" :style="{ background: swatchFor(theme.value).bg, color: swatchFor(theme.value).text }">
+          <div class="tp-surface" :style="{ background: swatchFor(theme.value).surface }">
+            <span class="tp-pill" :style="{ background: swatchFor(theme.value).accent }" />
+            <span>{{ theme.label.split(' ')[0] }}</span>
+          </div>
         </div>
         <div class="theme-name">
           {{ theme.label }}
@@ -59,8 +57,21 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
         </div>
       </div>
     </div>
-    <!-- 旧文案「Linear 和 Raycast 是固定暗色系主题，不支持亮色模式」已随 C6① 失效：
-         这两个主题已补齐 light 变体，明暗切换不再失效。错误提示按"诚实摘除"处理。 -->
+
+    <h3 class="sp-title sp-accent-title">{{ currentLang === 'en' ? 'Accent color' : '强调色' }}</h3>
+    <div class="sp-accent-row">
+      <button
+        v-for="opt in accentOptions"
+        :key="opt"
+        type="button"
+        class="sp-accent-btn"
+        :class="{ active: currentAccent === opt }"
+        @click="setAccent(opt)"
+      >
+        <i class="sp-accent-dot" :style="{ background: accentSwatchColor(opt) }" />
+        <span v-if="opt === 'default'">{{ currentLang === 'en' ? 'Default' : '跟随皮肤' }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -75,23 +86,18 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
   color: var(--text-secondary);
   margin-bottom: 16px;
 }
-.sp-hint {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  margin-top: 12px;
-}
 .theme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
 }
 .mode-card {
   margin-bottom: 12px;
 }
 .mode-preview {
-  gap: 8px;
   color: var(--text-primary);
   background: var(--bg-hover);
+  gap: 8px;
 }
 .mode-preview-text {
   font-size: 13px;
@@ -103,8 +109,8 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
   overflow: hidden;
   cursor: pointer;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
   background: var(--bg-surface);
 }
 .theme-card:hover {
@@ -115,13 +121,28 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
   box-shadow: 0 0 0 1px var(--accent);
 }
 .theme-preview {
-  height: 56px;
+  height: 64px;
   width: 100%;
   display: flex;
+  align-items: flex-end;
+  padding: 10px 12px 0;
+}
+.tp-surface {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px 8px 0 0;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 13px;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 12px;
   font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.tp-pill {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
 }
 .theme-name {
   display: flex;
@@ -135,5 +156,40 @@ const gradients: Record<ThemeStyle, { bg: string; text: string; border?: string 
 .theme-check {
   color: var(--accent);
   flex-shrink: 0;
+}
+.sp-accent-title {
+  margin-top: 20px;
+}
+.sp-accent-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sp-accent-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 180ms var(--ease),
+    color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+.sp-accent-btn.active {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.sp-accent-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
 }
 </style>

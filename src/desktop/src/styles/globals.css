@@ -219,29 +219,31 @@ html.theme-clipsync.dark {
   --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.6);
 }
 
-/* ===== NOTION — Content-Focused Warm ===== */
+/* ===== PAPER 纸间（实现别名 theme-notion）— 暖纸白 + 墨绿点缀 ===== */
 html.theme-notion.light {
-  --bg-base: #ffffff;
-  --bg-sidebar: #f7f6f3;
-  --bg-surface: #ffffff;
-  --bg-hover: #f0f0ef;
-  --bg-active: #e9e9e7;
-  --bg-selected: #ebeceb;
-  --bg-modal-overlay: rgba(0, 0, 0, 0.3);
-  --border-default: #e8e7e3;
-  --border-subtle: #efeeec;
-  --border-focus: #2383e2;
-  --text-primary: #37352f;
-  --text-secondary: #787774;
-  --text-tertiary: #777572;
+  --bg-base: #f6f4ef;
+  --bg-sidebar: #f1eee7;
+  --bg-surface: #fdfcf9;
+  --bg-hover: #efece4;
+  --bg-active: #e7e2d7;
+  --bg-selected: rgba(47, 106, 82, 0.09);
+  --bg-modal-overlay: rgba(38, 37, 35, 0.32);
+  --border-default: #e4e0d6;
+  --border-subtle: #edeae2;
+  --border-strong: #cfc8b8;
+  --border-focus: #2f6a52;
+  --text-primary: #262523;
+  --text-secondary: #5f5b53;
+  --text-tertiary: #8a857a;
   --text-inverse: #ffffff;
-  --accent: #2383e2;
-  --accent-rgb: 35 131 226;
-  --accent-hover: #1a6ec2;
-  --accent-light: rgba(35, 131, 226, 0.07);
-  --accent-bg: #ebf4ff;
-  --gradient-accent: linear-gradient(135deg, #2383e2 0%, #0ba5e9 100%);
-  --logo-gradient: linear-gradient(135deg, #2383e2 0%, #0ba5e9 100%);
+  --accent: #2f6a52;
+  --accent-rgb: 47 106 82;
+  --accent-fg: #ffffff;
+  --accent-hover: #25573f;
+  --accent-light: rgba(47, 106, 82, 0.1);
+  --accent-bg: #e7efe9;
+  --gradient-accent: linear-gradient(135deg, #2f6a52 0%, #4b8a6f 100%);
+  --logo-gradient: linear-gradient(135deg, #2f6a52 0%, #6a9c82 100%);
   --success: #0f7b6c;
   --success-bg: #ededed;
   --warning: #d9730d;
@@ -263,25 +265,27 @@ html.theme-notion.light {
 }
 
 html.theme-notion.dark {
-  --bg-base: #191919;
-  --bg-sidebar: #202020;
-  --bg-surface: #282828;
-  --bg-hover: #333333;
-  --bg-active: #3a3a3a;
-  --bg-selected: #2e3030;
-  --bg-modal-overlay: rgba(0, 0, 0, 0.6);
-  --border-default: #3a3a3a;
-  --border-subtle: #303030;
-  --border-focus: #4aa3df;
-  --text-primary: #ececec;
-  --text-secondary: #9b9a97;
-  --text-tertiary: #828282;
-  --text-inverse: #191919;
-  --accent: #4aa3df;
-  --accent-rgb: 74 163 223;
-  --accent-hover: #6db8e8;
-  --accent-light: rgba(74, 163, 223, 0.1);
-  --accent-bg: #232b33;
+  --bg-base: #191815;
+  --bg-sidebar: #1f1e1a;
+  --bg-surface: #25231f;
+  --bg-hover: #2f2d28;
+  --bg-active: #39362f;
+  --bg-selected: rgba(126, 196, 158, 0.13);
+  --bg-modal-overlay: rgba(10, 9, 8, 0.68);
+  --border-default: #38352e;
+  --border-subtle: #2e2b26;
+  --border-strong: #524d43;
+  --border-focus: #7ec49e;
+  --text-primary: #edeae3;
+  --text-secondary: #b5afa3;
+  --text-tertiary: #858075;
+  --text-inverse: #132219;
+  --accent: #7ec49e;
+  --accent-rgb: 126 196 158;
+  --accent-fg: #132219;
+  --accent-hover: #98d3b3;
+  --accent-light: rgba(126, 196, 158, 0.13);
+  --accent-bg: #26332b;
   --gradient-accent: linear-gradient(135deg, #4aa3df 0%, #0ba5e9 100%);
   --logo-gradient: linear-gradient(135deg, #4aa3df 0%, #0ba5e9 100%);
   --success: #4ac493;
@@ -463,29 +467,31 @@ html.theme-apple.dark {
   --shadow-modal: 0 20px 56px rgba(0, 0, 0, 0.55);
 }
 
-/* ===== RAYCAST — Power Utility Dark ===== */
+/* ===== OBSIDIAN 墨曜（实现别名 theme-raycast）— 近黑四级表面 + 冰蓝点缀 ===== */
 html.theme-raycast {
-  --bg-base: #07080a;
-  --bg-sidebar: #07080a;
-  --bg-surface: #101111;
-  --bg-hover: #18191b;
-  --bg-active: #1b1c1e;
-  --bg-selected: rgba(85, 179, 255, 0.1);
-  --bg-modal-overlay: rgba(7, 8, 10, 0.75);
-  --border-default: rgba(255, 255, 255, 0.06);
-  --border-subtle: rgba(255, 255, 255, 0.03);
-  --border-focus: #55b3ff;
-  --text-primary: #f9f9f9;
-  --text-secondary: #cecece;
-  --text-tertiary: #9c9c9d;
-  --text-inverse: #07080a;
-  --accent: #f9f9f9;
-  --accent-rgb: 249 249 249;
-  --accent-hover: #ffffff;
-  --accent-light: rgba(255, 255, 255, 0.05);
-  --accent-bg: #18191b;
-  --gradient-accent: linear-gradient(135deg, #f9f9f9 0%, #cecece 100%);
-  --logo-gradient: linear-gradient(135deg, #ff6363 0%, #55b3ff 100%);
+  --bg-base: #0b0c0f;
+  --bg-sidebar: #0e1014;
+  --bg-surface: #121418;
+  --bg-hover: #171a20;
+  --bg-active: #1f232b;
+  --bg-selected: rgba(127, 168, 255, 0.12);
+  --bg-modal-overlay: rgba(5, 6, 9, 0.76);
+  --border-default: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.04);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-focus: #7fa8ff;
+  --text-primary: #f2f4f8;
+  --text-secondary: #a7b0c0;
+  --text-tertiary: #727b8c;
+  --text-inverse: #0b1220;
+  --accent: #8db4ff;
+  --accent-rgb: 141 180 255;
+  --accent-fg: #0b1220;
+  --accent-hover: #a6c5ff;
+  --accent-light: rgba(141, 180, 255, 0.12);
+  --accent-bg: #171d29;
+  --gradient-accent: linear-gradient(135deg, #8db4ff 0%, #5e8ff2 100%);
+  --logo-gradient: linear-gradient(135deg, #8db4ff 0%, #b7d0ff 100%);
   --success: #5fc992;
   --success-bg: rgba(95, 201, 146, 0.1);
   --warning: #ffbc33;
@@ -506,27 +512,29 @@ html.theme-raycast {
   --icon-stroke: 1.65;
 }
 
-/* RAYCAST light 变体（C6①）：原主题只有一套暗色变量，明暗切换失效，这里补齐浅色 */
+/* OBSIDIAN light 变体：浅石墨观感，mode 切到浅色时依然精致可用 */
 html.theme-raycast.light {
-  --bg-base: #fafafa;
-  --bg-sidebar: #f4f4f5;
-  --bg-surface: #ffffff;
-  --bg-hover: #f1f1f2;
-  --bg-active: #e9e9ea;
-  --bg-selected: rgba(0, 102, 255, 0.08);
-  --bg-modal-overlay: rgba(0, 0, 0, 0.25);
-  --border-default: rgba(0, 0, 0, 0.08);
-  --border-subtle: rgba(0, 0, 0, 0.04);
-  --border-focus: #0066ff;
-  --text-primary: #1c1c1e;
-  --text-secondary: #4a4a4d;
-  --text-tertiary: #8a8a8e;
+  --bg-base: #eef0f3;
+  --bg-sidebar: #e7e9ee;
+  --bg-surface: #f8f9fb;
+  --bg-hover: #e5e8ee;
+  --bg-active: #dce1ea;
+  --bg-selected: rgba(47, 102, 227, 0.09);
+  --bg-modal-overlay: rgba(15, 23, 42, 0.32);
+  --border-default: rgba(15, 23, 42, 0.09);
+  --border-subtle: rgba(15, 23, 42, 0.05);
+  --border-strong: rgba(15, 23, 42, 0.2);
+  --border-focus: #2f66e3;
+  --text-primary: #171b24;
+  --text-secondary: #4b5568;
+  --text-tertiary: #7a8496;
   --text-inverse: #ffffff;
-  --accent: #0066ff;
-  --accent-rgb: 0 102 255;
-  --accent-hover: #0055e6;
-  --accent-light: rgba(0, 102, 255, 0.06);
-  --accent-bg: #eaf1ff;
+  --accent: #2f66e3;
+  --accent-rgb: 47 102 227;
+  --accent-fg: #ffffff;
+  --accent-hover: #2456c4;
+  --accent-light: rgba(47, 102, 227, 0.1);
+  --accent-bg: #e2eafd;
   --gradient-accent: linear-gradient(135deg, #0066ff 0%, #6699ff 100%);
   --logo-gradient: linear-gradient(135deg, #ff6363 0%, #55b3ff 100%);
   --success: #16a34a;
@@ -641,26 +649,27 @@ html.theme-arc.dark {
    长时间常驻桌角的工具：低饱和、大留白、柔和中性色、轻阴影、一条澄明蓝主线。
    浅色为默认（Paper 白），深色同理念（柔黑非纯黑）。 */
 html.theme-clearline.light {
-  --bg-base: #f4f5f7;
-  --bg-sidebar: #fbfbfc;
+  --bg-base: #f7f8fa;
+  --bg-sidebar: #fbfcfd;
   --bg-surface: #ffffff;
-  --bg-hover: #eef0f3;
-  --bg-active: #e5e8ee;
-  --bg-selected: rgba(58, 107, 224, 0.08);
-  --bg-modal-overlay: rgba(16, 24, 40, 0.4);
-  --border-default: #e4e6eb;
-  --border-subtle: #eceef1;
-  --border-strong: #cbd0d8;
-  --border-focus: #3a6be0;
-  --text-primary: #20242b;
-  --text-secondary: #5f6672;
-  --text-tertiary: #9aa1ac;
+  --bg-hover: #f0f2f6;
+  --bg-active: #e8ecf3;
+  --bg-selected: rgba(47, 98, 216, 0.08);
+  --bg-modal-overlay: rgba(16, 24, 40, 0.36);
+  --border-default: rgba(15, 23, 42, 0.08);
+  --border-subtle: rgba(15, 23, 42, 0.045);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --border-focus: #2f62d8;
+  --text-primary: #1d2430;
+  --text-secondary: #596273;
+  --text-tertiary: #8b95a5;
   --text-inverse: #ffffff;
-  --accent: #3a6be0;
-  --accent-rgb: 58 107 224;
-  --accent-hover: #2f5bcc;
-  --accent-light: rgba(58, 107, 224, 0.1);
-  --accent-bg: #eaf0fd;
+  --accent: #2f62d8;
+  --accent-rgb: 47 98 216;
+  --accent-fg: #ffffff;
+  --accent-hover: #2452be;
+  --accent-light: rgba(47, 98, 216, 0.09);
+  --accent-bg: #eaf0fc;
   --gradient-accent: linear-gradient(135deg, #3a6be0 0%, #5b8aef 100%);
   --logo-gradient: linear-gradient(135deg, #3a6be0 0%, #5b8aef 100%);
   --success: #2e9e6b;
@@ -682,34 +691,35 @@ html.theme-clearline.light {
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 20px;
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
-  --shadow-elevated: 0 12px 32px rgba(16, 24, 40, 0.1), 0 1px 3px rgba(16, 24, 40, 0.04);
-  --shadow-dropdown: 0 12px 32px rgba(16, 24, 40, 0.1), 0 0 0 1px rgba(16, 24, 40, 0.03);
-  --shadow-modal: 0 24px 64px rgba(16, 24, 40, 0.16);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.03), 0 2px 8px rgba(16, 24, 40, 0.025);
+  --shadow-elevated: 0 10px 28px rgba(16, 24, 40, 0.07), 0 2px 6px rgba(16, 24, 40, 0.03);
+  --shadow-dropdown: 0 12px 32px rgba(16, 24, 40, 0.09), 0 0 0 1px rgba(16, 24, 40, 0.04);
+  --shadow-modal: 0 24px 64px rgba(16, 24, 40, 0.14), 0 0 0 1px rgba(16, 24, 40, 0.04);
   --icon-stroke: 1.75;
 }
 
 html.theme-clearline.dark {
-  --bg-base: #16181c;
-  --bg-sidebar: #1a1d22;
-  --bg-surface: #1f2228;
-  --bg-hover: #282c34;
-  --bg-active: #2e333c;
-  --bg-selected: rgba(110, 147, 255, 0.14);
-  --bg-modal-overlay: rgba(8, 10, 14, 0.65);
-  --border-default: #2c3038;
-  --border-subtle: #262a31;
-  --border-strong: #3a404b;
-  --border-focus: #6e93ff;
-  --text-primary: #e8eaee;
-  --text-secondary: #a6acb8;
-  --text-tertiary: #7a818d;
-  --text-inverse: #10152b;
-  --accent: #6e93ff;
-  --accent-rgb: 110 147 255;
-  --accent-hover: #86a5ff;
-  --accent-light: rgba(110, 147, 255, 0.14);
-  --accent-bg: rgba(110, 147, 255, 0.14);
+  --bg-base: #11151d;
+  --bg-sidebar: #151a24;
+  --bg-surface: #1a202c;
+  --bg-hover: #222938;
+  --bg-active: #293244;
+  --bg-selected: rgba(122, 160, 255, 0.14);
+  --bg-modal-overlay: rgba(5, 8, 14, 0.68);
+  --border-default: rgba(255, 255, 255, 0.075);
+  --border-subtle: rgba(255, 255, 255, 0.04);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-focus: #7aa0ff;
+  --text-primary: #ebf0f8;
+  --text-secondary: #a5b0c2;
+  --text-tertiary: #768296;
+  --text-inverse: #0c1528;
+  --accent: #7aa0ff;
+  --accent-rgb: 122 160 255;
+  --accent-fg: #0c1528;
+  --accent-hover: #93b3ff;
+  --accent-light: rgba(122, 160, 255, 0.13);
+  --accent-bg: rgba(122, 160, 255, 0.14);
   --gradient-accent: linear-gradient(135deg, #6e93ff 0%, #4a72e8 100%);
   --logo-gradient: linear-gradient(135deg, #6e93ff 0%, #4a72e8 100%);
   --success: #4cc38a;
@@ -784,7 +794,9 @@ html.dark {
   --bg-input: var(--bg-surface);
   /* success 的浅色底：统一映射到 success-bg */
   --success-light: var(--success-bg);
-  --font-mono: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Mono', 'Consolas', monospace;
+  --font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Code', 'Monaco', 'Fira Mono', 'Consolas', monospace;
   /* Z-index scale */
   --z-base: 0;
   --z-sticky: 10;
@@ -805,10 +817,11 @@ html.dark {
   --text-xs: 11px;
   --text-sm: 12px;
   --text-base: 13px;
-  /* Clearline 动效纪律：全局统一缓动曲线（hover 160ms / 面板 260ms / dock 280ms） */
-  --ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+  /* 全局统一物理曲线与短时长：所有主题共享，不再只活在 .theme-clearline */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-d: 180ms;
   /* 内容等宽轨（v1/v2 共识）：剪贴内容、时间戳、键帽、版本号一律 mono，与界面 chrome 区分 */
-  --font-content: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, 'Courier New', monospace;
+  --font-content: var(--font-mono);
   /* 剪贴内容类型色兜底（clearline 主题块内按明暗覆写） */
   --clip-text: #3a6be0;
   --clip-link: #2e9e6b;
@@ -864,9 +877,8 @@ html.theme-raycast.light {
   }
 
   body {
-    /* --font-ui 由设置→外观（字体预设）通过 JS 写到 <html> 上，缺省回落默认栈 */
-    font-family: var(--font-ui, 'Inter'), -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-      'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    /* --font-ui 由设置→外观（字体预设）通过 JS 写到 <html> 上，缺省回落 --font-sans */
+    font-family: var(--font-ui, var(--font-sans));
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     /* 壁纸/磨砂功能已按产品决策移除：背景恢复默认实色 */
@@ -928,13 +940,18 @@ html.theme-raycast.light {
    already have their own ring-based focus via Tailwind classes;
    this covers raw <button>, <a>, and custom interactive elements.
    ============================================================ */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
 button:focus-visible,
 [role='button']:focus-visible,
 [role='menuitem']:focus-visible,
 [role='tab']:focus-visible,
 [role='option']:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -1082,6 +1099,40 @@ html.app-font-kai body samp {
   .reveal-stagger > * {
     animation: none;
   }
+}
+
+/* ============================================================
+   PRIVACY VEIL（Ctrl+Alt+H）：内容模糊但保留卡片布局与类型色块
+   ============================================================ */
+.clip-text,
+.clip-thumb img,
+.ocr-snippet,
+.code-content,
+.pin-protected-blur {
+  transition: filter 180ms var(--ease);
+}
+html.privacy-veil .clip-text,
+html.privacy-veil .clip-thumb img,
+html.privacy-veil .ocr-snippet,
+html.privacy-veil .code-content,
+html.privacy-veil .pin-protected-blur {
+  filter: blur(8px);
+  transition: filter 180ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .clip-text,
+  .clip-thumb img,
+  .ocr-snippet,
+  .code-content,
+  .pin-protected-blur {
+    transition: none;
+  }
+}
+
+/* 纸间主题极轻纸张纹理（纯 CSS，无外链图片） */
+html.theme-notion.light body {
+  background-image: radial-gradient(rgba(38, 37, 35, 0.025) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 /* ===== Clearline 细滚动条：替换系统老式宽滚动条 ===== */

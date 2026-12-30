@@ -232,7 +232,7 @@ async function openAdminConsole() {
           <Star v-else-if="item.key === 'favorites'" :size="19" :stroke-width="1.8" />
           <FileText v-else-if="item.key === 'templates'" :size="19" :stroke-width="1.8" />
           <Monitor v-else-if="item.key === 'devices'" :size="19" :stroke-width="1.8" />
-          <span v-show="!isCollapsed" class="sb-label">{{ item.label }}</span>
+          <span class="sb-label">{{ item.label }}</span>
           <span v-if="item.badge && !isCollapsed" class="sb-badge">{{ item.badge }}</span>
           <kbd v-if="item.kbd && !isCollapsed && !item.badge" class="sb-kbd">{{ item.kbd }}</kbd>
         </button>
@@ -257,7 +257,7 @@ async function openAdminConsole() {
         @click="emit('navigate', 'settings')"
       >
         <Settings :size="19" :stroke-width="1.8" />
-        <span v-show="!isCollapsed" class="sb-label">{{ t('nav_settings') }}</span>
+        <span class="sb-label">{{ t('nav_settings') }}</span>
         <kbd v-if="!isCollapsed" class="sb-kbd">Ctrl ,</kbd>
       </button>
     </nav>
@@ -415,7 +415,7 @@ async function openAdminConsole() {
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-default);
   overflow: hidden;
-  transition: width 280ms var(--ease);
+  transition: width 240ms var(--ease);
 }
 .sidebar--collapsed {
   width: 56px;
@@ -524,6 +524,7 @@ async function openAdminConsole() {
 }
 .sidebar--collapsed .sb-item {
   justify-content: center;
+  gap: 0;
   width: 40px;
   height: 40px;
   padding: 0;
@@ -571,6 +572,16 @@ async function openAdminConsole() {
 .sb-label {
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 140px;
+  opacity: 1;
+  transition:
+    opacity 200ms var(--ease),
+    max-width 240ms var(--ease);
+}
+.sidebar--collapsed .sb-label {
+  max-width: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .sb-badge {
@@ -628,6 +639,9 @@ async function openAdminConsole() {
    观感比闪烁圆点更沉稳。gradient/box-shadow 都是静态绘制，运行时零开销。
    （将来若接入真实的"同步中"状态，加 .is-syncing 挂回光环动画即可。） */
 .pulse {
+  transition:
+    background-color 240ms var(--ease),
+    box-shadow 240ms var(--ease);
   width: 8px;
   height: 8px;
   border-radius: 50%;

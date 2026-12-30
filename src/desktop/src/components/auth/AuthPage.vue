@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppLogo from '@/components/AppLogo.vue'
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch, defineAsyncComponent } from 'vue'
 import { useConfigStore } from '@/stores/configStore'
 import { useI18n } from '@/composables/useI18n'
 import { useSonner } from '@/composables/useSonner'
@@ -56,10 +56,10 @@ import { Eye, EyeOff, Sun, Moon, ArrowLeft, X, Languages } from 'lucide-vue-next
 import Button from '@/components/ui/button/Button.vue'
 import Input from '@/components/ui/input/Input.vue'
 import Checkbox from '@/components/ui/checkbox/Checkbox.vue'
-import Waves from '@/components/fx/Waves.vue'
-import DecryptedText from '@/components/fx/DecryptedText.vue'
 import StarBorder from '@/components/fx/StarBorder.vue'
 import TurnstileWidget from '@/components/auth/TurnstileWidget.vue'
+// Aurora 只由登录页异步懒加载，ogl WebGL 不进主包
+const Aurora = defineAsyncComponent(() => import('@/components/fx/Aurora.vue'))
 
 defineOptions({ name: 'AuthPage' })
 const emit = defineEmits<{ (e: 'login-success'): void }>()
@@ -69,10 +69,8 @@ const { t, tf, currentLang, setLang } = useI18n()
 const toast = useSonner()
 const { toggleMode, resolvedMode } = useTheme()
 
-// 右栏波浪线色：品牌面板刻意不接主题 token（见样式区注释），线色按明暗取面板自有色板
-const waveLineColor = computed(() =>
-  resolvedMode.value === 'dark' ? 'rgba(221, 214, 254, 0.2)' : 'rgba(255, 255, 255, 0.15)',
-)
+// 右栏品牌宣言与流光色：Aurora 低饱和品牌三原色，深浅色都用墨蓝 scrim 保证对比度
+const auroraStops = ['#3A6BE0', '#7C6FE8', '#38BDF8']
 
 // ===== 语言切换入口（C5①）：登录页是未登录态唯一可见页面，必须能改语言 =====
 const langMenuOpen = ref(false)
@@ -1258,25 +1256,46 @@ const isRegisterView = computed(() => authView.value === 'register')
         </div>
       </div>
 
-      <!-- Right: Decorative panel -->
+      <!-- Right: Brand panel — Aurora 流光 + 墨蓝 scrim + 玻璃宣言卡 -->
       <div class="auth-right">
-        <div class="auth-right-bg"></div>
-        <Waves class="auth-right-waves" :line-color="waveLineColor" :wave-amp-x="26" :wave-amp-y="12" />
-        <div class="auth-right-glow" aria-hidden="true"></div>
+        <div class="auth-right-bg" aria-hidden="true" />
+        <div class="auth-aurora-wrap" aria-hidden="true">
+          <Aurora :color-stops="auroraStops" :amplitude="1.05" :blend="0.58" :speed="0.6" />
+        </div>
+        <div class="auth-right-scrim" aria-hidden="true" />
         <div class="auth-right-content">
-          <p class="quote-text">
-            <DecryptedText
-              :key="currentLang"
-              :text="t('login_quote') || 'The best way to sync your clipboard across devices.'"
-              animate-on="view"
-              sequential
-              reveal-direction="start"
-              use-original-chars-only
-              :speed="28"
-              encrypted-class-name="text-white/40"
-            />
+          <div class="brand-pill">
+            <span class="brand-pill-dot" aria-hidden="true" />
+            <span>{{
+              currentLang === 'en' ? 'Cross-device · Real-time · Optional E2EE' : '跨设备 · 实时 · 端到端可选加密'
+            }}</span>
+          </div>
+          <h2 class="brand-headline">
+            {{ currentLang === 'en' ? 'The best way to sync' : '跨设备同步' }}
+            <span class="brand-headline-sub">{{
+              currentLang === 'en' ? 'your clipboard across devices.' : '剪贴板的最佳方式'
+            }}</span>
+          </h2>
+          <p class="brand-desc">
+            {{
+              currentLang === 'en'
+                ? 'Copy once on your phone or laptop. Pick it up everywhere, instantly and securely.'
+                : '在一处复制，随处粘贴。实时加密同步，灵感不在设备之间断流。'
+            }}
           </p>
-          <p class="quote-author">— Carlos Shao, Founder</p>
+          <div class="sync-graphic" aria-hidden="true">
+            <svg viewBox="0 0 260 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path class="sync-line" d="M52 32 H130 M130 32 H208" stroke="rgba(186, 210, 255, 0.45)" stroke-width="1.2" stroke-dasharray="4 4" />
+              <circle cx="130" cy="32" r="18" fill="rgba(58, 107, 224, 0.28)" stroke="rgba(167, 197, 255, 0.6)" />
+              <rect x="121" y="27" width="18" height="10" rx="2.5" stroke="#DCE8FF" stroke-width="1.4" />
+              <rect x="117" y="31" width="14" height="9" rx="2" fill="#3A6BE0" stroke="#DCE8FF" stroke-width="1.2" />
+              <circle cx="44" cy="32" r="18" fill="rgba(255, 255, 255, 0.08)" stroke="rgba(255, 255, 255, 0.25)" />
+              <rect x="37" y="25" width="14" height="12" rx="2" stroke="#E5EEFF" stroke-width="1.4" />
+              <circle cx="216" cy="32" r="18" fill="rgba(255, 255, 255, 0.08)" stroke="rgba(255, 255, 255, 0.25)" />
+              <rect x="211" y="22" width="10" height="19" rx="2.5" stroke="#E5EEFF" stroke-width="1.4" />
+            </svg>
+          </div>
+          <p class="quote-author">ClipSync · Clearline Atelier</p>
         </div>
       </div>
     </div>
@@ -1921,49 +1940,23 @@ const isRegisterView = computed(() => authView.value === 'register')
 .auth-right-bg {
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+  background: radial-gradient(ellipse 90% 70% at 25% 20%, #16264c 0%, #0d1526 70%);
 }
-.auth-right-bg::after {
-  content: '';
+.auth-aurora-wrap {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(circle at 2px 2px, rgba(255, 255, 255, 0.04) 1px, transparent 0);
-  background-size: 24px 24px;
+  opacity: 0.88;
 }
-:global(html.dark) .auth-right {
-  background: #1e1b4b;
-}
-:global(html.dark) .auth-right-bg {
-  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 30%, #4c1d95 60%, #6d28d9 100%);
-}
-:global(html.dark) .auth-right-bg::after {
-  background-image: radial-gradient(circle at 2px 2px, rgba(255, 255, 255, 0.06) 1px, transparent 0);
-}
-.auth-right-waves {
+.auth-right-scrim {
   position: absolute;
   inset: 0;
-  animation: fx-fade-in 1s var(--ease) backwards;
+  background: linear-gradient(180deg, rgba(10, 14, 28, 0.15) 0%, rgba(10, 14, 28, 0.32) 48%, rgba(10, 14, 28, 0.55) 100%);
 }
-
-.auth-right-glow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 420px;
-  height: 300px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%);
-  filter: blur(12px);
-  transform: translate(-50%, -50%);
-  animation: auth-glow-breathe 7s ease-in-out infinite alternate;
-}
-
 .auth-view .auth-logo {
   animation: auth-logo-pop 0.5s var(--ease) 0.15s backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-right-waves,
-  .auth-right-glow,
   .auth-view .auth-logo {
     animation: none;
   }
@@ -1978,16 +1971,6 @@ const isRegisterView = computed(() => authView.value === 'register')
   }
 }
 
-@keyframes auth-glow-breathe {
-  from {
-    opacity: 0.55;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.08);
-  }
-}
 
 @keyframes auth-logo-pop {
   from {
@@ -2017,10 +2000,94 @@ const isRegisterView = computed(() => authView.value === 'register')
   color: rgba(255, 255, 255, 0.92);
 }
 .quote-author {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.5);
-  margin: 0;
-  animation: fx-fade-in 0.8s var(--ease) 0.9s backwards;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(226, 234, 255, 0.72);
+  margin: 18px 0 0;
+  animation: fx-fade-in 0.6s var(--ease) 0.5s backwards;
+}
+.brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  margin-bottom: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 210, 255, 0.26);
+  background: rgba(16, 25, 48, 0.52);
+  backdrop-filter: blur(10px);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(232, 240, 255, 0.92);
+  animation: auth-blur-in 0.55s var(--ease) 0.08s backwards;
+}
+.brand-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.8);
+}
+.brand-headline {
+  margin: 0 0 14px;
+  font-size: clamp(24px, 2.5vw, 32px);
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  text-shadow: 0 2px 18px rgba(6, 10, 24, 0.35);
+  animation: auth-blur-in 0.62s var(--ease) 0.16s backwards;
+}
+.brand-headline-sub {
+  display: block;
+  background: linear-gradient(90deg, #c7dcff 0%, #e5d8ff 50%, #a8e5ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.brand-desc {
+  margin: 0 auto 24px;
+  max-width: 320px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: rgba(228, 236, 252, 0.88);
+  animation: auth-blur-in 0.62s var(--ease) 0.26s backwards;
+}
+.sync-graphic {
+  width: 240px;
+  margin: 0 auto;
+  padding: 10px 14px 4px;
+  border-radius: 18px;
+  background: rgba(12, 20, 40, 0.38);
+  border: 1px solid rgba(186, 210, 255, 0.16);
+  backdrop-filter: blur(12px);
+  animation: auth-blur-in 0.66s var(--ease) 0.34s backwards;
+}
+@keyframes auth-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+html.reduce-motion .brand-pill,
+html.reduce-motion .brand-headline,
+html.reduce-motion .brand-desc,
+html.reduce-motion .sync-graphic {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-pill,
+  .brand-headline,
+  .brand-desc,
+  .sync-graphic {
+    animation: none;
+  }
 }
 
 /* ===== Forgot Password Modal ===== */

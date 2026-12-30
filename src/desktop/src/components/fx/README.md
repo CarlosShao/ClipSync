@@ -21,6 +21,18 @@
 | `FxSelectionRing.vue` | **新增（本项目，非 vendor）**                                | 通用「滑动选中环」：把列表选中态从「跳过去」变成「180ms 滑过去」。放进任意 `position: relative` 的列表容器做子元素，传入选中 key 即可；也支持 hover 驱动（`active` 传 hovered key）。两轮迭代的产物，见下方「焦点环三代」                                                                                                                                                   |
 | `useReducedMotion.ts` | 新增（本项目）                                               | fx 统一动效开关：`prefers-reduced-motion`（系统）∨ `html.reduce-motion`（设置页开关），任一命中即 true。模块级单例监听，随应用生命周期存活                                                                                                                                                                                                                                  |
 
+### 2026-12-30 UX Modernization 批次（vendor 与项目封装）
+
+| 文件 | 来源 | 依赖 | reduce-motion 与清理改造点 | 使用位置 |
+| --- | --- | --- | --- | --- |
+| `StatusMark.vue`（本批接入） | `Micro/StatusMark` | 零重型依赖 | 接 `useReducedMotion`：空闲虚线环/同步旋转弧/完成勾在减少动画下静止显示 | 同步状态 `SyncStatusDock`（T6 挂载） |
+| `BlurText.vue`（本批接入） | `TextAnimations/BlurText` | 零重型依赖 | 接 `useReducedMotion`：低强度一次性 blur + opacity 显影，reduced 直接静态文本 | 品牌短句/特定标题（T4） |
+| `HoldButton.vue`（本批接入） | `Micro/HoldButton` | 零重型依赖 | 接 `useReducedMotion`：长按液面填充，reduced 下点击二段确认，保留键盘可达与 timer 清理 | 危险/确认操作（各消费方按需引入） |
+| `PulseHeart.vue` | `Micro/PulseHeart` | `lucide-vue-next`（上游 hugeicons 心形改为 Star/Heart） | 接 `./useReducedMotion`：一次性 star 缩放 + 扩散环，reduced 仅静态填充切换；props 支持 `active`/`liked`、`size`，emit `update:active`/`change`/`click`；清理 timer/rAF | 收藏星标通用封装（SPEC §9.3，供主会话集成） |
+| `SquishSwitch.vue` | `Micro/SquishSwitch` | `motion-v` | 接 `./useReducedMotion`（替换上游 motion-v 内置只认系统偏好的开关）：阻尼拉伸弹簧，reduced 时 `x.jump` 无拉伸；同时支持 `v-model` 与 `checked`/`change`；卸载 `controls.stop()` | 设置/外观示例开关（不替换既有 `Switch` 逻辑） |
+| `RefineFrame.vue` | `Micro/RefineFrame` | 零重型依赖 | 接 `./useReducedMotion`：去掉上游多 canvas 像素马赛克，保留 queued/loading → ready 的 blur/saturate/scale 过渡；reduced 直接清晰终态、停扫光 | 图片详情/缩略图占位（按需消费） |
+| `Aurora.vue` + `aurora-color.ts` | `Backgrounds/Aurora` | `ogl`（已装） | 接 `./useReducedMotion`：reduced 时**不创建 WebGL**，直接静态 CSS 渐变层，运行中开启立即销毁 context；`document.visibilitychange` + `IntersectionObserver` 不可见即停帧；颜色 uniform 只在 `colorStops` 变化时重算；卸载取消 rAF、解绑 resize/visibility/IO、`WEBGL_lose_context.loseContext()` | 仅 `AuthPage.vue` 通过 `defineAsyncComponent` 懒加载（不进主包） |
+
 > 曾 vendor `Animations/ClickSpark`（整页点击粒子），实测在效率工具里属于「为用组件而用组件」，
 > 视觉验收被否，已连同其 `useThemeColor` 桥一起删除。**教训**：环境类/装饰类动效必须先问
 > 「它替用户解决了什么问题」，答不上来就不接。
@@ -59,8 +71,8 @@
   或读 `public\r\<Name>.json` 取 `files[0].content`（shadcn 兼容 registry，JSON 内含 dependencies 声明）。
 - 在线：`npx shadcn@latest add https://vue-bits.dev/r/<Name>.json`
 - ⚠ 严禁 `npm i vue-bits`：npm 上同名包是无关的 Vue 2 表单库。
-- ⚠ 优先挑**零第三方依赖**的组件（索引里带 ⭐）。项目当前没装 `gsap`/`motion-v`/`ogl`/`three`，
-  引入它们意味着新增运行时依赖 + 打包体积，收益要先论证。
+- ⚠ 优先挑**零第三方依赖**的组件（索引里带 ⭐）。项目已按需引入 `motion-v`、`ogl`（仅 Aurora 使用且由 AuthPage 懒加载）；
+  `gsap`/`three` 仍未安装，禁止擅自新增依赖。
 
 ## 剪切板模块的接入位置（本批）
 

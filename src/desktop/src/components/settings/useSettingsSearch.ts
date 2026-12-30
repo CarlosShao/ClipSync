@@ -34,8 +34,10 @@ export interface UseSettingsSearchOptions {
   scroller: Ref<HTMLElement | null>
   /** 搜索框外层元素，用于「点外面关闭下拉」 */
   wrap?: Ref<HTMLElement | null>
-  /** 点击结果项时的滚动定位（保持左侧锚点导航同步高亮） */
+  /** 点击结果项时的分类切换（同步左侧导航选中态） */
   scrollToSection: (key: string) => void
+  /** 未挂载分类的补充索引（跨分类搜索分组标题/关键词） */
+  extraRows?: () => SearchRow[]
   /** 结果条数上限 */
   limit?: number
 }
@@ -43,7 +45,7 @@ export interface UseSettingsSearchOptions {
 const GROUP_SELECTOR = '.set-group'
 const ROW_SELECTOR = '.sg-row'
 const HIGHLIGHT_CLASS = 'set-search-hit'
-const HIGHLIGHT_MS = 1500
+const HIGHLIGHT_MS = 1200
 
 function norm(value: string): string {
   return value.trim().toLocaleLowerCase()
@@ -105,7 +107,16 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
 
   function rescan() {
     const root = options.root.value
-    hits.value = root ? matchRows(collectRows(root), query.value, limit) : []
+    const domRows = root ? collectRows(root) : []
+    // 去重：当前面板已有同名行时优先保留可定位 DOM 的行
+    const extra = (options.extraRows?.() || []).filter(
+      (er) => !domRows.some((dr) => dr.sectionKey === er.sectionKey && dr.label === er.label),
+    )
+    hits.value = matchRows<SearchHit>(
+      [...domRows, ...extra.map<SearchHit>((er) => ({ ...er, el: null }))],
+      query.value,
+      limit,
+    )
     active.value = 0
   }
 
@@ -134,15 +145,29 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
     if (box.top < view.top + 8 || box.bottom > view.bottom - 8) el.scrollIntoView({ block: 'center' })
   }
 
+  /** 单面板模式下面板切换有 out-in 过渡，稍等面板挂载后再定位文本匹配行 */
+  function findFreshRow(label: string): HTMLElement | null {
+    const root = options.root.value
+    if (!root) return null
+    for (const row of Array.from(root.querySelectorAll<HTMLElement>(ROW_SELECTOR))) {
+      const name = textOf(row.querySelector(':scope > .sg-label > .sg-name')) || textOf(row.querySelector('.sg-name'))
+      if (name && (name === label || name.startsWith(label))) return row
+    }
+    return null
+  }
+
   function reveal(hit: SearchHit) {
-    // 先走锚点滚动（同步左侧导航高亮），再在下一帧处理行级定位与高亮
     options.scrollToSection(hit.sectionKey)
     open.value = false
-    void nextTick(() => {
-      const el = hit.el
+    const targetLabel = hit.label
+    const apply = () => {
+      const el = (hit.el && hit.el.isConnected ? hit.el : null) || findFreshRow(targetLabel)
       if (!el) return
       ensureVisible(el)
       highlight(el)
+    }
+    void nextTick(() => {
+      setTimeout(apply, 230)
     })
   }
 

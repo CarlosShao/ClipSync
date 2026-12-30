@@ -185,6 +185,8 @@ function onKeydown(e: KeyboardEvent) {
             <kbd class="cmdk-esc">Esc</kbd>
           </div>
           <div ref="listRef" class="cmdk-list">
+            <Transition name="cmdk-fade" mode="out-in">
+              <div :key="q.trim() ? 'filtered' : 'all'" class="cmdk-list-body">
             <template v-for="g in groups" :key="g.name">
               <div class="cmdk-group">{{ g.name }}</div>
               <button
@@ -202,6 +204,8 @@ function onKeydown(e: KeyboardEvent) {
               </button>
             </template>
             <div v-if="filtered.length === 0" class="cmdk-empty">{{ t('no_results', '无匹配结果') }}</div>
+              </div>
+            </Transition>
           </div>
           <div class="cmdk-foot">
             <span><kbd>↑</kbd><kbd>↓</kbd> {{ tf('cmd_nav', '导航') }}</span>
@@ -288,6 +292,33 @@ function onKeydown(e: KeyboardEvent) {
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  position: relative;
+  transition:
+    background-color 140ms var(--ease),
+    color 140ms var(--ease);
+}
+.cmdk-item::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.4);
+  transition:
+    opacity 140ms var(--ease),
+    transform 140ms var(--ease);
+}
+.cmdk-fade-enter-active,
+.cmdk-fade-leave-active {
+  transition: opacity 140ms var(--ease);
+}
+.cmdk-fade-enter-from,
+.cmdk-fade-leave-to {
+  opacity: 0;
 }
 .cmdk-item svg {
   color: var(--text-tertiary);
@@ -295,6 +326,10 @@ function onKeydown(e: KeyboardEvent) {
 }
 .cmdk-item[data-active='true'] {
   background: var(--bg-active);
+}
+.cmdk-item[data-active='true']::before {
+  opacity: 1;
+  transform: translateY(-50%) scaleY(1);
 }
 .cmdk-item[data-active='true'] svg {
   color: var(--accent);
@@ -343,14 +378,29 @@ function onKeydown(e: KeyboardEvent) {
 }
 .cmdk-pop-enter-active .cmdk-panel,
 .cmdk-pop-leave-active .cmdk-panel {
-  transition: transform 140ms var(--ease);
+  transition:
+    opacity 140ms var(--ease),
+    transform 180ms var(--ease),
+    filter 160ms var(--ease);
 }
 .cmdk-pop-enter-from,
 .cmdk-pop-leave-to {
   opacity: 0;
 }
-.cmdk-pop-enter-from .cmdk-panel,
+.cmdk-pop-enter-from .cmdk-panel {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.98);
+  filter: blur(4px);
+}
+.cmdk-pop-leave-active {
+  transition-duration: 140ms;
+}
+.cmdk-pop-leave-active .cmdk-panel {
+  transition-duration: 140ms;
+}
 .cmdk-pop-leave-to .cmdk-panel {
-  transform: translateY(-6px);
+  opacity: 0;
+  transform: scale(0.98);
+  filter: blur(2px);
 }
 </style>
