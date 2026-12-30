@@ -1095,16 +1095,17 @@ function confirmAction() {
             </div>
           </div>
         </Transition>
-        <Transition name="page-swap" mode="out-in">
-          <KeepAlive :max="7">
-            <component
-              :is="activeViewComponent"
-              :key="activeViewKey"
-              v-bind="activeViewProps"
-              v-on="activeViewListeners"
-            />
-          </KeepAlive>
-        </Transition>
+        <!-- 主内容区：KeepAlive 保活 + 纯入场 CSS 动画。不用外层 Transition mode="out-in"，
+             避免与异步组件（defineAsyncComponent）交接时卡在离场中间态导致内容区整片空白。 -->
+        <KeepAlive :max="7">
+          <component
+            :is="activeViewComponent"
+            :key="activeViewKey"
+            :class="{ 'view-enter': true }"
+            v-bind="activeViewProps"
+            v-on="activeViewListeners"
+          />
+        </KeepAlive>
         <!-- 订阅页面已砍（2026-09-19 用户裁定）：与「选择套餐」弹窗重复；
            套餐管理（升级/退款）收进个人资料页，升级入口保留在头像菜单与账号区 -->
         <SyncStatusDock :ws-connected="ws.connected.value" :ws-registered="ws.registered.value" />
@@ -1379,9 +1380,11 @@ function confirmAction() {
 }
 /* CO-21：横幅存在时视图区让出其高度（视图根元素弹性填充剩余空间；
    banner-clip 为过渡包裹层不撑高） */
-.main-content > :not(.banner-clip):not(.sync-dock) {
+.main-content > .view-enter {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
 }
 .banner-clip {
   flex-shrink: 0;
@@ -1403,32 +1406,31 @@ function confirmAction() {
   max-height: 80px;
   opacity: 1;
 }
-.page-swap-enter-active {
-  transition:
-    opacity 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
+/* 视图入场动画：仅在新组件挂载帧播放一次，终态自然回到 opacity:1/transform:none（不用 fill-mode:both/forwards），
+   即使切到 KeepAlive 缓存的子页也不会留下 opacity:0 的状态。 */
+.main-content > .view-enter {
+  animation: view-enter-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
-.page-swap-leave-active {
-  transition:
-    opacity 120ms ease,
-    transform 120ms ease;
+@keyframes view-enter-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.page-swap-enter-from {
-  opacity: 0;
-  transform: translateY(4px);
-}
-.page-swap-leave-to {
-  opacity: 0;
-  transform: translateY(-2px);
-}
-:global(html.reduce-motion) .page-swap-enter-from,
-:global(html.reduce-motion) .page-swap-leave-to {
-  transform: none;
+:global(html.reduce-motion) .main-content > .view-enter {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-swap-enter-from,
-  .page-swap-leave-to {
-    transform: none;
+  .main-content > .view-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 /* 启动自动检查更新提示条：非阻塞，与公告横幅同一套布局语言 */

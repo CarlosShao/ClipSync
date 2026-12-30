@@ -114,6 +114,15 @@ export function setupWebSocket(server) {
 
     logger.info('WebSocket connection attempt');
 
+    // 修复：鉴权/CSRF/黑名单校验含多个 Redis/DB await，业务 ws.on('message') 在数百毫秒后才挂载。
+    // Node ws 不会为未监听的消息排队，客户端 onopen 立即发来的 register 会在等待期丢失 → 10s 未注册超时循环。
+    // 在入口第一时间暂存早期到达的原始帧，待业务 message 监听器就绪后顺序重放。
+    const earlyFrames = [];
+    const bufferEarlyFrame = (data) => {
+      if (earlyFrames.length < 50) earlyFrames.push(data);
+    };
+    ws.on('message', bufferEarlyFrame);
+
     // ========== CO-20: 维护模式拦截（仅握手阶段查一次，带 5s 缓存，不逐消息检查） ==========
     // upgrade 不经 Express 中间件链，故在 connection 入口拒绝；isMaintenanceOn 读库失败内部兜底为放行
     if (await isMaintenanceOn()) {
@@ -419,6 +428,12 @@ export function setupWebSocket(server) {
         safeSend(ws, JSON.stringify({ type: 'error', message: 'Invalid message format' }));
       }
     });
+
+    // 业务 message 监听器已挂载，移除早期缓冲器并按到达顺序重放暂存帧
+    ws.off('message', bufferEarlyFrame);
+    for (const frame of earlyFrames.splice(0)) {
+      ws.emit('message', frame);
+    }
 
     ws.on('close', async () => {
       // 清除未注册超时计时器

@@ -81,21 +81,36 @@ export function useWebSocket() {
     const csrf = await fetchWsCsrf()
     if (csrf) url += '&csrf_token=' + encodeURIComponent(csrf)
 
+    // 防并发 connect：若已有正在连接/已打开的 socket，先关掉旧的并标记为旧代，避免旧 socket
+    // onclose 把新 socket 引用置空或触发多余重连。
+    if (ws) {
+      try {
+        ;(ws as any).__stale = true
+        ws.close()
+      } catch {
+        /* ignore */
+      }
+      ws = null
+    }
+
+    let socket: WebSocket
     try {
-      ws = new WebSocket(url)
+      socket = new WebSocket(url)
+      ws = socket
     } catch {
       scheduleReconnect()
       return
     }
 
-    ws.onopen = () => {
+    socket.onopen = () => {
+      if (ws !== socket) return
       connected.value = true
       registered.value = false
       reconnectAttempts = 0
       // 必须先注册设备：后端仅对已注册连接定向广播（10 秒未注册即被踢 4005）
       if (cachedDeviceId) {
         try {
-          ws?.send(JSON.stringify({ type: 'register', deviceId: cachedDeviceId }))
+          socket.send(JSON.stringify({ type: 'register', deviceId: cachedDeviceId }))
         } catch {
           /* send failure will trigger onclose */
         }
@@ -105,7 +120,8 @@ export function useWebSocket() {
       startHeartbeat()
     }
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (ws !== socket) return
       let data: any
       try {
         data = JSON.parse(event.data)
@@ -125,11 +141,14 @@ export function useWebSocket() {
         console.info('[WS] Device registered:', data.deviceId)
       }
 
-      // Cached deviceId invalid (e.g. account switched) — refresh it and reconnect
+      // Cached deviceId invalid (e.g. switched backend between localhost & prod, or switched account)
+      // 必须先 await 拿到新 deviceId 再 close，避免 close 立即触发 onclose 重连读到旧缓存死循环。
       if (data?.type === 'error' && typeof data?.message === 'string' && data.message.includes('Device not found')) {
         console.warn('[WS] Device not found — refreshing deviceId and reconnecting')
-        recoverDeviceId().finally(() => {
-          ws?.close()
+        const socketAtError = socket
+        void recoverDeviceId().then((newId) => {
+          if (newId) localStorage.setItem('clipsync-device-id', newId)
+          if (ws === socketAtError) socketAtError?.close()
         })
         return
       }
@@ -145,15 +164,16 @@ export function useWebSocket() {
       })
     }
 
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (ws !== socket) return
       connected.value = false
       ws = null
       stopHeartbeat()
       scheduleReconnect()
     }
 
-    ws.onerror = () => {
-      ws?.close()
+    socket.onerror = () => {
+      socket.close()
     }
   }
 
