@@ -1,6 +1,11 @@
 -- 094: UX modernization list / search / incremental sync indexes and updated_at maintenance
 -- Idempotent: safe to run multiple times; tracked by full filename in schema_migrations (migrate.js).
 
+-- 0) Column prerequisites: archived lives in migrate.js postMigrations which run AFTER .sql files,
+--    so ensure both columns exist here first (fresh database safety).
+ALTER TABLE clipboard_items ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE clipboard_items ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+
 -- 1) Composite index aligned with main list filters and ORDER BY:
 --    WHERE user_id = $1 AND archived = FALSE
 --    ORDER BY (COALESCE(metadata->>'pinned', 'false'))::boolean DESC, created_at DESC, id DESC
