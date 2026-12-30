@@ -46,6 +46,7 @@ function confirmCreate(itemId: string) {
       <Star :size="14" :fill="item.isFavorite ? 'currentColor' : 'none'" />
     </Button>
     <!-- Popover: inline collection picker (no navigation needed) -->
+    <Transition name="fav-pop">
     <div
       v-if="fav.favPopoverItemId.value === item.id"
       class="fav-popover"
@@ -54,7 +55,7 @@ function confirmCreate(itemId: string) {
       @mouseenter="fav.onFavPopoverEnter"
       @mouseleave="fav.onFavPopoverLeave"
     >
-      <div class="fav-popover-msg">✓ {{ t('fav_popper_msg') }}</div>
+      <div class="fav-popover-msg"><Check :size="12" class="fav-ok-icon" /> {{ t('fav_popper_msg') }}</div>
       <div class="fav-popover-cols">
         <Button
           v-for="node in fav.collectionTreeNodes.value"
@@ -106,8 +107,10 @@ function confirmCreate(itemId: string) {
         </div>
       </template>
     </div>
+    </Transition>
     <!-- Dropdown: shown when collections exist (旧 add-col-dropdown 路径)
          改为内嵌 + 新建收藏夹入口，与 fav-popover 体验一致 -->
+    <Transition name="fav-pop">
     <div
       v-if="fav.addToColItemId.value === item.id"
       class="fav-popover"
@@ -167,6 +170,7 @@ function confirmCreate(itemId: string) {
         </div>
       </template>
     </div>
+    </Transition>
   </div>
 </template>
 
@@ -237,7 +241,39 @@ function confirmCreate(itemId: string) {
   max-height: 420px;
   display: flex;
   flex-direction: column;
-  animation: favPopIn 0.2s ease;
+  transform-origin: top right;
+}
+.fav-popover--flipped {
+  transform-origin: bottom right;
+}
+.fav-pop-enter-active {
+  transition:
+    opacity 180ms var(--ease),
+    transform 180ms var(--ease);
+}
+.fav-pop-leave-active {
+  transition:
+    opacity 130ms ease-in,
+    transform 130ms ease-in;
+  pointer-events: none;
+}
+.fav-pop-enter-from,
+.fav-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+}
+.fav-popover--flipped.fav-pop-enter-from,
+.fav-popover--flipped.fav-pop-leave-to {
+  transform: translateY(4px) scale(0.96);
+}
+.fav-popover-msg {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.fav-ok-icon {
+  color: var(--accent);
+  flex: none;
 }
 .fav-popover--flipped {
   position: absolute;
@@ -323,16 +359,6 @@ function confirmCreate(itemId: string) {
 }
 /* fav-popover 内的操作按钮已统一改用 shadcn Button / Input 组件 */
 
-@keyframes favPopIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
 
 /* 收藏星标：点亮瞬间弹跳（取消收藏不播，class 摘除即无动画） */
 .btn-action-hide.favorited svg {

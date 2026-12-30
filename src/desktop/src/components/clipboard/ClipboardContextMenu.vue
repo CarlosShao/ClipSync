@@ -151,8 +151,9 @@ async function ctxApplyExpiry(iso: string | null) {
 </script>
 
 <template>
-  <!-- 右击上下文菜单（含过期设置，exp-menu #188） -->
-  <template v-if="item">
+  <!-- 右击上下文菜单（含过期设置，exp-menu #188）：进 120ms / 退 100ms -->
+  <Transition name="ctx-menu" :duration="{ enter: 120, leave: 100 }">
+  <div v-if="item" class="ctx-root" @keydown.esc.stop="emit('close')">
     <div class="ctx-overlay" @click="emit('close')" @contextmenu.prevent="emit('close')" />
     <div class="ctx-menu" :style="ctxStyle">
       <template v-if="mode === 'main'">
@@ -202,11 +203,44 @@ async function ctxApplyExpiry(iso: string | null) {
         <div class="ctx-expiry"><ExpiryPicker :model-value="item.expiresAt" @select="ctxApplyExpiry" /></div>
       </template>
     </div>
-  </template>
+  </div>
+  </Transition>
 </template>
 
 <style scoped>
 /* ===== 右击上下文菜单 ===== */
+.ctx-menu-enter-active {
+  transition: opacity 120ms var(--ease);
+}
+.ctx-menu-leave-active {
+  transition: opacity 100ms ease-in;
+  pointer-events: none;
+}
+.ctx-menu-enter-from,
+.ctx-menu-leave-to {
+  opacity: 0;
+}
+.ctx-menu-enter-active .ctx-menu {
+  transition:
+    opacity 120ms var(--ease),
+    transform 120ms var(--ease);
+  transform-origin: top left;
+}
+.ctx-menu-leave-active .ctx-menu {
+  transition:
+    opacity 100ms ease-in,
+    transform 100ms ease-in;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.ctx-menu-enter-from .ctx-menu,
+.ctx-menu-leave-to .ctx-menu {
+  opacity: 0;
+  transform: scale(0.96);
+}
+.ctx-overlay {
+  transition: opacity 100ms linear;
+}
 .ctx-overlay {
   position: fixed;
   inset: 0;
@@ -225,17 +259,6 @@ async function ctxApplyExpiry(iso: string | null) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  animation: ctxFadeIn 0.12s ease;
-}
-@keyframes ctxFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 .ctx-item {
   display: flex;
@@ -250,7 +273,9 @@ async function ctxApplyExpiry(iso: string | null) {
   font-size: 13px;
   color: var(--text-primary);
   border-radius: var(--radius-sm);
-  transition: background 0.12s;
+  transition:
+    background-color 150ms var(--ease),
+    color 150ms var(--ease);
 }
 .ctx-item svg {
   flex-shrink: 0;
