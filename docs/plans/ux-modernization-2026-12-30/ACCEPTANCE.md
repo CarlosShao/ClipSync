@@ -52,3 +52,14 @@
 - 若 `dev/cnb` 已有另一会话新提交：在 feature worktree 先 `git merge dev/cnb` 或直接在主 worktree merge 特性分支并解冲突，合并后再跑一轮上面的最小验证矩阵，确保不是合并前通过、合并后退化。
 - 远端：`origin`（GitHub）本机此前 443 超时，`cnb` 正常。推送按项目双远端约定尝试两个远端，GitHub 若仍网络不可达如实报告，不强推、不改远端 URL。
 - 桌面端遵循项目约定不替用户启动；移动端有真机则由 agent 安装启动验证；后端 dev 容器由 agent 按需启动/重启。
+
+## 5. 最终验收实测记录（2026-12-30）
+
+- **合并**：特性分支 `stepcode/feature/ux-modernization` 已以 merge commit `290df211` 合入开发主分支 `dev/cnb`（仓库开发主分支为 `dev/cnb`，无独立 `dev` 分支），并成功推送 `cnb` 与 `origin` 双远端。
+- **桌面端**：合并后主目录 `npx vue-tsc --noEmit` exit 0；19 个定向 Vitest 测试文件 **162/162 passed**；`npm run build`（含 vue-tsc + vite）通过，`Aurora.vue`（ogl）拆分为约 51 KB 独立懒加载 chunk，行内代码高亮改用 `highlight.js/lib/core` 按需注册后 `HomeView` chunk 由约 1.5 MB 降至约 607 KB（gzip 约 200 KB）。集成阶段顺带修复了 `globals.css` 注释内 `*/` 提前闭合的历史隐藏语法错误。Rust 新增命令 `toggle_quick_paste_window` 经 T4 `cargo check` 通过（exit 0）。按项目分工未由 agent 启动桌面 GUI，由用户自行重启 Tauri。
+- **后端**：Docker dev（`docker-compose.dev.yml`，项目名 `clipsync`）已基于主目录代码重新启动，迁移 `093` 与 `094` 在真实 PostgreSQL 库应用成功（094 首次在全新库暴露了 `archived` 列在 postMigrations 才创建的顺序问题，已在 SQL 开头加幂等 ADD COLUMN 修复并验证）；复合索引、两个 `pg_trgm` GIN 索引与 `trg_clipboard_items_touch_updated_at` 触发器均已入库。`/api/health` HTTP 200。在容器内用真实 JWT + Postgres 执行 8 项冒烟断言全部通过（分页游标不重复、非法 cursor/日期 400、收藏更新进入 `/changes`、定向 `/send` 不存在设备 404 / 未开 WS 在线状态设备 409），测试数据已全部清理。另补派生多尺寸缩略图 `thumb_w*.webp` 定期清理（不影响标准 `thumb_*.jpg`）。
+- **移动端**：
+  - `flutter test test/ux_modernization_test.dart` 8/8 通过（颜色解析、缓存用户隔离与 SHA-256 文件名、颜色/链接/OCR/倒计时/隐私面纱卡片、外部链接 scheme 白名单与原生 ACTION_VIEW 调用）。
+  - 修复仓库原有 `android/app/build.gradle.kts` 顶层 `java.util.Properties()` 被 Project 扩展遮蔽导致的脚本编译失败（改顶部 `import java.util.Properties`）。
+  - `flutter build apk --debug` **构建成功**（含改动的 `MainActivity.kt` Kotlin 编译通过）。
+  - 通过 adb 安装到在线真机设备 `emulator-5554`（型号 `2509FPN0BC`，Android 9），`Success` 安装成功并启动（PID 3907）。logcat 显示 `CacheService initialized with memory limit: 100, disk limit: 51200KB` 及首帧 `ErrorReportService initialized` 正常完成，无 `FATAL EXCEPTION`、无 Dart/Flutter 运行时异常（有一条 Android 9 下 Flutter SDK 自身的 `UiModeManager$ContrastChangeListener` ClassNotFound 信息级提示，为 API 版本检测固有日志，不影响运行）。
