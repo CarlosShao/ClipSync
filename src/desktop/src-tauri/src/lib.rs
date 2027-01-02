@@ -1933,6 +1933,51 @@ fn apply_window_titlebar_color(_window: &tauri::WebviewWindow, _dark: bool) {
     // macOS / Linux 暂不处理；macOS 可后续用 NSWindow.titlebarAppearsTransparent
 }
 
+/// 任务栏大图标（Windows ICON_BIG）。
+///
+/// tao 的 `set_window_icon` 只设置 ICON_SMALL（托盘与标题栏正常），任务栏读取的是
+/// ICON_BIG；未设置时 Windows 会回落成默认的空白程序图标。tauri-build 已把
+/// `icons/icon.ico` 以资源 ID 32512 编进 exe，这里加载它并显式设置 ICON_BIG。
+#[cfg(target_os = "windows")]
+fn apply_taskbar_icon(window: &tauri::WebviewWindow) {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, WM_SETICON,
+    };
+
+    const APP_ICON_RESOURCE_ID: usize = 32512;
+
+    let hwnd_raw = match window.hwnd() {
+        Ok(h) => h.0,
+        Err(e) => {
+            warn!("[TaskbarIcon] hwnd() failed: {}", e);
+            return;
+        }
+    };
+    let hwnd = hwnd_raw as windows_sys::Win32::Foundation::HWND;
+
+    unsafe {
+        let hinst = GetModuleHandleW(core::ptr::null());
+        let hicon = LoadImageW(
+            hinst,
+            APP_ICON_RESOURCE_ID as *const u16,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE,
+        );
+        if hicon.is_null() {
+            warn!("[TaskbarIcon] LoadImageW failed for resource {}", APP_ICON_RESOURCE_ID);
+            return;
+        }
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, hicon as isize);
+        info!("[TaskbarIcon] big icon applied (resource {})", APP_ICON_RESOURCE_ID);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_taskbar_icon(_window: &tauri::WebviewWindow) {}
+
 /// 前端 invoke 入口：切换标题栏暗色/亮色
 ///
 /// 注意：Tauri v2 默认不做 camelCase ↔ snake_case 自动转换，必须显式声明。
@@ -2306,6 +2351,7 @@ pub fn run() {
 
             // 拦截窗口关闭事件：点 X = 最小化到托盘，不退出进程
             let window = app.get_webview_window("main").expect("main window missing");
+            apply_taskbar_icon(&window);
             let app_handle = app.handle().clone();
 
             // 初始化标题栏颜色（默认深色，webview 加载后会通过 invoke 校正）

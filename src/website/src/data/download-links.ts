@@ -36,9 +36,9 @@ export interface DownloadLink {
 export const DOWNLOAD_LINKS: readonly DownloadLink[] = [
   {
     platform: 'windows',
-    // 真实产物：ClipSync_0.1.1_x64-setup.exe（NSIS，已用 Tauri 更新密钥签名）
-    href: `${DOWNLOAD_BASE}/ClipSync_0.1.1_x64-setup.exe`,
-    note: 'v0.1.1 · 64 位',
+    // 真实产物：ClipSync_0.1.2_x64-setup.exe（NSIS，已用 Tauri 更新密钥签名）
+    href: `${DOWNLOAD_BASE}/ClipSync_0.1.2_x64-setup.exe`,
+    note: 'v0.1.2 · 64 位',
   },
   {
     platform: 'macos',
@@ -52,7 +52,8 @@ export const DOWNLOAD_LINKS: readonly DownloadLink[] = [
   },
   {
     platform: 'android',
-    // 待国内应用商店上架后替换为商店链接（材料见 docs/publish/android/）
-    href: '#',
+    // 正式版 APK（与桌面端同源图标）；安装后新版本由应用内检查更新下载安装
+    href: `${DOWNLOAD_BASE}/ClipSync_0.1.2.apk`,
+    note: 'v0.1.2 · Android 7+',
   },
 ];

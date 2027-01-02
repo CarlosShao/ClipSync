@@ -41,6 +41,7 @@ import {
   currentView,
   clipViewSeg,
   activeFilter,
+  filteredItems,
   resetClipboardState,
   type ClipItem,
 } from '../clipboardState'
@@ -118,6 +119,22 @@ describe('loadClipboardItems SWR / 多页保留合并 / AbortController / 缩略
     apiBlobMock.mockResolvedValue({ ok: true, blob: async () => new Blob(['img'], { type: 'image/webp' }) })
     URL.createObjectURL = vi.fn(() => `blob:mock-${Math.random().toString(36).slice(2)}`)
     URL.revokeObjectURL = vi.fn()
+  })
+
+  it('filteredItems 按类型严格过滤：文字筛选下不出现图片条目', () => {
+    items.value = [
+      { id: 'img-1', type: 'image', content: '', preview: '', timestamp: 3 },
+      { id: 'txt-1', type: 'text', content: 'hello', preview: 'hello', timestamp: 2 },
+      { id: 'link-1', type: 'link', content: 'https://a.test', preview: 'https://a.test', timestamp: 1 },
+    ]
+    activeFilter.value = 'text'
+    expect(filteredItems.value.map((i) => i.id)).toEqual(['txt-1'])
+    activeFilter.value = 'images'
+    expect(filteredItems.value.map((i) => i.id)).toEqual(['img-1'])
+    activeFilter.value = 'links'
+    expect(filteredItems.value.map((i) => i.id)).toEqual(['link-1'])
+    activeFilter.value = 'all'
+    expect(filteredItems.value.map((i) => i.id)).toEqual(['img-1', 'txt-1', 'link-1'])
   })
 
   it('加载两页 100 条后手动 refresh 第一页：保留多页长度与勾选，更新首条内容', async () => {

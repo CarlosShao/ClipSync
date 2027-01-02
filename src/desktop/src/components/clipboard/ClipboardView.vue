@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useClipboard, type ClipItem } from '@/composables/useClipboard'
-import { clipViewSeg, batchMode } from '@/composables/clipboardState'
+import { clipViewSeg, batchMode, activeQueryKey } from '@/composables/clipboardState'
 import { useI18n } from '@/composables/useI18n'
 // 页内小功能提示词按界面语言取（zh/en 双份一处维护 + 末尾语言要求）
 import { inlinePromptFor } from '@/utils/inlinePrompts'
@@ -260,6 +260,9 @@ async function onSuggestTags(itemId: string, tags: string[]) {
 }
 
 const filteredItems = computed(() => clip.filteredItems.value)
+// 筛选/视图/搜索切换时整体重建列表 DOM：避免旧行节点或 WebView 合成层残影滞留
+// （曾出现「文字筛选下仍显示图片行」，数据层已过滤，重建子树保证 DOM 与过滤结果一致）
+const listKey = computed(() => `${activeQueryKey.value}|${clip.activeFilter.value}|${viewSeg.value}`)
 const isLoading = computed(() => clip.loading.value)
 const totalItems = computed(() => clip.totalItems.value)
 const hasMore = computed(() => clip.hasMore.value)
@@ -798,7 +801,7 @@ onUnmounted(() => {
           </Button>
         </div>
 
-        <div v-else-if="filteredItems.length > 0" class="table-wrapper">
+        <div v-else-if="filteredItems.length > 0" :key="listKey" class="table-wrapper">
           <div class="clip-list" role="list" :aria-label="t('nav_clipboard')">
             <!-- 焦点环：整行大小的 accent 环，焦点一变就 180ms 从旧行形态滑到新行形态。
                  它是唯一的焦点指示（行自身的 .focused 边框高亮已撤掉），对读屏与指针透明 -->
